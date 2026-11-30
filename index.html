@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SpexLenz — Eyewear that fits your look | Nairobi</title>
+<meta name="description" content="SpexLenz — eyeglasses, sunglasses and screen glasses in Nairobi. Try frames on virtually, book a free eye test, and join Gold for member prices.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="header-inner">
+    <a class="logo" href="#/" aria-label="SpexLenz home">Spex<span>Lenz</span></a>
+    <nav class="main-nav" aria-label="Main navigation">
+      <a href="#/shop?cat=eyeglasses" data-nav="eyeglasses">Eyeglasses</a>
+      <a href="#/shop?cat=sunglasses" data-nav="sunglasses">Sunglasses</a>
+      <a href="#/shop?cat=screen" data-nav="screen">Screen Glasses</a>
+      <a href="#/shop?cat=kids" data-nav="kids">Kids</a>
+      <a href="#/gold" class="nav-gold">Gold</a>
+      <a href="#/book" class="nav-book">Book Free Eye Test</a>
+    </nav>
+    <div class="header-actions">
+      <div class="search-wrap">
+        <input id="headerSearch" type="search" placeholder="Search frames, shapes…" aria-label="Search frames" autocomplete="off">
+        <button id="searchBtn" aria-label="Search">⌕</button>
+      </div>
+      <a class="tryon-link" href="#/tryon">Try On</a>
+      <button id="cartBtn" class="cart-btn" aria-label="Open cart">🛍 Cart <span id="cartCount" class="cart-count">0</span></button>
+      <button id="menuBtn" class="menu-btn" aria-label="Open menu">☰</button>
+    </div>
+  </div>
+  <div class="mobile-nav" id="mobileNav">
+    <a href="#/shop?cat=eyeglasses">Eyeglasses</a>
+    <a href="#/shop?cat=sunglasses">Sunglasses</a>
+    <a href="#/shop?cat=screen">Screen Glasses</a>
+    <a href="#/shop?cat=kids">Kids</a>
+    <a href="#/gold">Gold Membership</a>
+    <a href="#/book">Book Free Eye Test</a>
+    <a href="#/tryon">Virtual Try-On</a>
+    <a href="#/about">About</a>
+  </div>
+</header>
+
+<div class="marquee" aria-hidden="true">
+  <div class="marquee-track" id="marqueeTrack"></div>
+</div>
+
+<main id="view" class="view"></main>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-col">
+      <a class="logo" href="#/">Spex<span>Lenz</span></a>
+      <p>Good frames, honest prices, and help choosing the right pair — online and in store in Nairobi.</p>
+      <p class="demo-note">Demo storefront — prices and stock are demo data. See README for what is real and what is not.</p>
+    </div>
+    <div class="footer-col">
+      <h3>Shop</h3>
+      <a href="#/shop?cat=eyeglasses">Eyeglasses</a>
+      <a href="#/shop?cat=sunglasses">Sunglasses</a>
+      <a href="#/shop?cat=screen">Screen Glasses</a>
+      <a href="#/shop?cat=kids">Kids</a>
+      <a href="#/tryon">Virtual Try-On</a>
+    </div>
+    <div class="footer-col">
+      <h3>Help</h3>
+      <a href="#/gold">Gold Membership</a>
+      <a href="#/book">Book Free Eye Test</a>
+      <a href="#/about">About SpexLenz</a>
+      <a href="#/shop">All Frames</a>
+    </div>
+    <div class="footer-col">
+      <h3>Stay in the loop</h3>
+      <p>New frames and member offers, once in a while. No spam.</p>
+      <form id="newsletterForm" class="newsletter-form">
+        <input type="email" id="newsletterEmail" placeholder="Your email address" required aria-label="Email address">
+        <button type="submit">Join</button>
+      </form>
+      <p id="newsletterMsg" class="form-msg" role="status"></p>
+      <p class="footer-contact">Nairobi store — address to be confirmed.<br>Hours: Mon–Fri 9–6 · Sat 9–5 · Sun 9–2 <span class="demo-tag">DEMO</span></p>
+    </div>
+  </div>
+  <div class="footer-bottom">© 2026 SpexLenz · Demo storefront · Made in Nairobi</div>
+</footer>
+
+<div class="drawer-overlay" id="drawerOverlay"></div>
+<aside class="cart-drawer" id="cartDrawer" aria-label="Shopping cart">
+  <div class="drawer-head">
+    <h2>Your Cart</h2>
+    <button id="closeCart" class="icon-btn" aria-label="Close cart">✕</button>
+  </div>
+  <div id="cartItems" class="cart-items"></div>
+  <div class="drawer-foot" id="cartFoot"></div>
+</aside>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
