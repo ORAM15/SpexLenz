@@ -13,6 +13,45 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function fitLabel(p) { return p.lensWidth <= 49 ? 'Narrow Fit' : p.lensWidth >= 54 ? 'Wide Fit' : 'Medium Fit'; }
   function frontWidth(p) { return p.lensWidth * 2 + p.bridge; }
+  /* Frame-size band from lens width — a rough guide only, not a rule. */
+  function sizeBand(p) { var w = p.lensWidth; if (w < 50) return 'S'; if (w <= 51) return 'M'; if (w <= 53) return 'L'; return 'XL'; }
+  function sizeBandLabel(b) { return { S: 'S · Small', M: 'M · Medium', L: 'L · Large', XL: 'XL · Extra large' }[b] || b; }
+  /* Lens configurator: power types shown on product pages (step 1). */
+  var POWER_TYPES = [
+    { key: 'power', label: 'With Power', sub: 'Single-vision lenses made to your prescription' },
+    { key: 'zeropower', label: 'Zero Power', sub: 'Plain lenses with a blue-cut screen filter — no prescription needed' },
+    { key: 'progressive', label: 'Progressive', sub: 'Distance and reading in one lens, no visible line' },
+    { key: 'bifocal', label: 'Bifocal', sub: 'Two strengths in one lens — distance on top, reading below' },
+    { key: 'frame', label: 'Frame Only', sub: 'Just the frame — add lenses later' }
+  ];
+  function powerTypeLabel(k) { var t = POWER_TYPES.filter(function (x) { return x.key === k; })[0]; return t ? t.label : k; }
+  function sphOptions(sel) {
+    var out = '';
+    for (var v = 6; v >= -6; v -= 0.25) {
+      var s = (v > 0 ? '+' : '') + v.toFixed(2);
+      out += '<option value="' + s + '"' + (s === sel ? ' selected' : '') + '>' + s + '</option>';
+    }
+    return out;
+  }
+  function cylOptions(sel) {
+    var out = '';
+    for (var v = -0.25; v >= -4; v -= 0.25) {
+      var s = v.toFixed(2);
+      out += '<option value="' + s + '"' + (s === sel ? ' selected' : '') + '>' + s + '</option>';
+    }
+    return out;
+  }
+  function powerSummary() {
+    if (pdp.powerType === 'frame') return 'Frame Only — no lenses';
+    var base = powerTypeLabel(pdp.powerType);
+    if (pdp.powerChoice === 'later') return base + ' · Power to be submitted (within 15 days)';
+    if (pdp.powerChoice === 'upload') return base + ' · Prescription uploaded' + (pdp.rxFileName ? ' (' + pdp.rxFileName + ')' : '');
+    var re = 'RE SPH ' + pdp.reSPH;
+    var le = pdp.samePower ? 'LE same as RE' : 'LE SPH ' + pdp.leSPH;
+    var s = base + ' · ' + re + ' / ' + le;
+    if (pdp.addCyl) s += ' · CYL ' + pdp.reCYL + ' / AXIS ' + pdp.reAXIS + '°';
+    return s;
+  }
   function lensLabel(c) { return (c || '').replace(/_/g, ' ').replace(/\b\w/g, function (m) { return m.toUpperCase(); }); }
   function deliveryDate() { var d = new Date(); d.setDate(d.getDate() + 3); return d.toLocaleDateString('en-KE', { weekday: 'short', day: 'numeric', month: 'short' }); }
   function toast(msg) { var t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('show'); }, 2600); }
@@ -62,6 +101,26 @@
   }
   function updateWishCount() { var el = document.getElementById('wishCount'); if (el) el.textContent = loadWish().length; }
 
+  /* ---------- home trial list (localStorage: spexlenz-home-trial, max 4) ---------- */
+  function loadTrial() { try { return JSON.parse(localStorage.getItem('spexlenz-home-trial') || '[]'); } catch (e) { return []; } }
+  function saveTrial(t) { localStorage.setItem('spexlenz-home-trial', JSON.stringify(t)); }
+  function addToTrial(sku) {
+    var t = loadTrial();
+    if (t.indexOf(sku) !== -1) { toast('Already in your home trial list'); return; }
+    if (t.length >= 4) { toast('You can try up to 4 frames at home — remove one first'); return; }
+    t.push(sku); saveTrial(t);
+    toast('Added to your home trial list (' + t.length + ' of 4)');
+  }
+
+  /* ---------- recent searches (localStorage: spexlenz-recent-searches, max 5) ---------- */
+  function loadRecent() { try { return JSON.parse(localStorage.getItem('spexlenz-recent-searches') || '[]'); } catch (e) { return []; } }
+  function recordRecent(q) {
+    q = (q || '').trim(); if (!q) return;
+    var r = loadRecent().filter(function (x) { return x.toLowerCase() !== q.toLowerCase(); });
+    r.unshift(q); r = r.slice(0, 5);
+    localStorage.setItem('spexlenz-recent-searches', JSON.stringify(r));
+  }
+
   /* ---------- shop facet families (derived from the catalog's real fields) ---------- */
   function frameFamily(p) { var f = (p.frameType || '').toLowerCase(); if (f.indexOf('semi') !== -1) return 'Semi-Rimless'; if (f.indexOf('rimless') !== -1) return 'Rimless'; if (f.indexOf('browline') !== -1) return 'Browline'; return 'Full Rim'; }
   function materialFamily(p) {
@@ -99,12 +158,14 @@
     var variant = p.variants[opts.variant || 0] || p.variants[0];
     var mode = opts.mode || 'frame';
     var lens = mode === 'complete' ? LENS_PACKAGES[opts.lens || 0] : null;
-    var key = sku + '|' + variant.name + '|' + mode + '|' + (lens ? lens.name : 'no-lens');
+    var powerType = opts.powerType || (mode === 'complete' ? 'power' : 'frame');
+    var power = opts.power || (mode === 'complete' ? powerTypeLabel(powerType) + ' · Power to be submitted (within 15 days)' : 'Frame Only — no lenses');
+    var key = sku + '|' + variant.name + '|' + mode + '|' + (lens ? lens.name : 'no-lens') + '|' + powerType + '|' + power;
     var qty = opts.qty || 1;
     var cart = loadCart();
     var line = cart.find(function (i) { return i.key === key; });
     if (line) line.qty += qty;
-    else cart.push({ key: key, sku: sku, variant: variant.name, mode: mode, lens: lens ? lens.name : null, lensPrice: lens ? lens.price : 0, framePrice: p.price, qty: qty });
+    else cart.push({ key: key, sku: sku, variant: variant.name, mode: mode, lens: lens ? lens.name : null, lensPrice: lens ? lens.price : 0, framePrice: p.price, qty: qty, powerType: powerType, power: power });
     saveCart(cart);
     toast(p.name + ' added to cart');
     openCart();
@@ -137,6 +198,7 @@
       '<div class="spec-chips">' + chips + '</div>' +
       '<div class="card-actions"><button class="btn" data-action="add-cart" data-sku="' + p.sku + '">Add to Cart</button>' +
       '<button class="btn ghost" data-action="tryon-product" data-sku="' + p.sku + '">Try On</button></div>' +
+      '<p style="margin:.55rem 0 0"><button class="link-btn" data-action="try-home" data-sku="' + p.sku + '">🏠 Try at home — add to trial list</button></p>' +
       '</div></article>';
   }
   function listHTML(list) {
@@ -169,6 +231,22 @@
         '<span class="shape-glyph">' + t.glyph + '</span><strong>' + t.label + '</strong><small>' + n + ' frame' + (n === 1 ? '' : 's') + '</small></button>';
     }).join('') + '</div>';
   }
+  function materialTilesHTML() {
+    /* Only materials that actually have frames in this catalog get a tile. */
+    var mats = [
+      { key: 'Titanium', label: 'Titanium', note: 'Feather-light & strong' },
+      { key: 'Acetate', label: 'Acetate', note: 'Warm colours, classic feel' },
+      { key: 'TR90', label: 'TR90', note: 'Flexible & light' },
+      { key: 'Metal', label: 'Metal', note: 'Slim & sturdy' }
+    ];
+    var tiles = mats.map(function (m) {
+      m.n = PRODUCTS.filter(function (p) { return materialFamily(p) === m.key; }).length;
+      return m;
+    }).filter(function (m) { return m.n > 0; });
+    return '<div class="shape-grid">' + tiles.map(function (m) {
+      return '<a class="shape-tile" href="#/shop?material=' + encodeURIComponent(m.key) + '"><span class="shape-glyph">◈</span><strong>' + m.label + '</strong><small>' + m.note + ' · ' + m.n + ' frame' + (m.n === 1 ? '' : 's') + '</small></a>';
+    }).join('') + '</div>';
+  }
   function marqueeHTML() {
     var items = ['FREE EYE TEST AT OUR NAIROBI STORE', 'FREE EYEWEAR REPAIR SERVICE', 'GOLD MEMBERSHIP — SAVE 25%', 'EYEGLASSES • SUNGLASSES • SCREEN GLASSES • KIDS', 'QUALITY FRAMES • CLEAR VISION • BETTER STYLE'];
     var half = items.map(function (s) { return '<span>✦ ' + s + '</span>'; }).join('');
@@ -185,6 +263,10 @@
       '</div></section>' +
       '<section class="wrap"><h2 class="section-title">Shop by shape</h2><p class="section-sub">Pick a shape you love and we will show you every frame in it.</p>' + shapeTilesHTML(null) + '</section>' +
       '<section class="wrap"><h2 class="section-title">Featured frames</h2><p class="section-sub">A few favourites from the collection — honest prices, member prices beside them.</p>' + gridHTML(featured) + '</section>' +
+      '<section class="wrap"><h2 class="section-title">Shop by material</h2><p class="section-sub">The feel of a frame comes from what it is made of — pick a material and see every frame in it.</p>' + materialTilesHTML() + '</section>' +
+      '<section class="wrap"><h2 class="section-title">Services that come to you</h2><p class="section-sub">Not sure about a frame? Try it at home first — or get your eyes tested at home.</p>' +
+      '<div class="store-grid"><div class="info-card"><h3>🏠 Try at Home <span class="demo-tag">DEMO</span></h3><p>Pick up to 4 frames and try them on at home before you buy. No payment, no account — just pick your frames and request a trial.</p><p><a class="btn" href="#/services">How Try at Home works →</a></p></div>' +
+      '<div class="info-card"><h3>👁 Home Eye Test <span class="demo-tag">DEMO</span></h3><p>A simple eye test at your home, in a well-lit room — for adults who would rather not travel to the store.</p><p><a class="btn ghost" href="#/services">About Home Eye Test →</a></p></div></div></section>' +
       '<section class="wrap"><div class="tryon-banner"><div><h2>See it. Try it.</h2>' +
       '<p>Upload one photo of yourself, then swipe through the whole collection with the frames on your face. No app, no account — it stays in your browser.</p>' +
       '<div class="tryon-steps"><div><strong>1.</strong> Upload a photo</div><div><strong>2.</strong> Pick a frame</div><div><strong>3.</strong> Move &amp; resize it</div></div></div>' +
@@ -198,7 +280,14 @@
       '<section class="wrap"><div class="member-strip"><div><h2>Member offers</h2><p>Gold members save <strong>25% on every regular-priced frame</strong> — the Gold price sits right under the normal price on every product, so you always see what you would pay. One membership, <strong>KSh 500 a year</strong>, for 12 months of member prices, priority service and free shipping on eligible orders.</p><p class="demo-note">Demo offer: joining Gold is a demo toggle here — no payment is taken. There are no other discounts or coupons in this store yet.</p></div><a class="btn gold" href="#/gold">Join Gold — KSh 500/year →</a></div></section>' +
       '<section class="wrap"><h2 class="section-title">Visit our Nairobi store <span class="demo-tag">DEMO</span></h2>' +
       '<div class="store-grid"><div class="info-card"><h3>Store hours</h3><p>Mon–Fri: 9:00 AM – 6:00 PM<br>Sat: 9:00 AM – 5:00 PM<br>Sun: 9:00 AM – 2:00 PM</p><p class="demo-note">Store address and phone are demo placeholders — to be confirmed by Oram.</p></div>' +
-      '<div class="info-card"><h3>Free eye test &amp; free repair</h3><p>Book a free eye test with our team, or bring any frame in for a free repair check — member or not.</p><a class="btn" href="#/book">Book Free Appointment →</a></div></div></section>';
+      '<div class="info-card"><h3>Free eye test &amp; free repair</h3><p>Book a free eye test with our team, or bring any frame in for a free repair check — member or not.</p><a class="btn" href="#/book">Book Free Appointment →</a></div></div></section>' +
+      '<section class="wrap"><h2 class="section-title">Questions, answered</h2>' +
+      '<details class="faq"><summary>How long does delivery take?</summary><p>In this demo, orders are not really placed or delivered — delivery is shown as 3 days after ordering in Nairobi, but that is a demo estimate. Real delivery times are still to be confirmed.</p></details>' +
+      '<details class="faq"><summary>Can I return a frame?</summary><p>In this demo there are no real orders, so there is no returns process yet. The plan is a 7-day return window on unworn frames — the real policy is still to be confirmed.</p></details>' +
+      '<details class="faq"><summary>Is the eye test really free?</summary><p>Yes — the in-store eye test is free, and booking it costs nothing. It takes about 30 minutes and we confirm your slot by phone. The home eye test is a separate demo service — see <a href="#/services">Services</a>.</p></details>' +
+      '<details class="faq"><summary>How does Gold save me money?</summary><p>Gold members pay 25% less on regular-priced frames — the Gold price is shown under the normal price on every product. Membership is KSh 500 a year for 12 months. Joining is a demo toggle here; no payment is taken yet.</p></details>' +
+      '<details class="faq"><summary>How does virtual try-on work?</summary><p>Upload one straight-on photo of your face (it stays in your browser), then swipe through the collection and drag each frame into place. You can also use your live camera — if it is unavailable, photo upload always works as a fallback.</p></details></section>' +
+      '<section class="wrap"><div class="info-card"><h3>New to glasses? Start with the guides</h3><p><a href="#/buying-guide">The Buying Guide</a> explains frame parts, sizes, face shapes, materials and lens types in plain words — and the <a href="#/size-guide">Size Guide</a> shows the exact measurements of every frame we sell.</p></div></section>';
   }
 
   function parseQuery(hash) {
@@ -221,6 +310,7 @@
     if (ignore !== 'gender' && q.gender && q.gender !== 'all') list = list.filter(function (p) { return p.gender === q.gender || p.gender === 'unisex'; });
     if (ignore !== 'type' && q.type) { var types = multi(q.type); list = list.filter(function (p) { return types.indexOf(frameFamily(p)) !== -1; }); }
     if (ignore !== 'material' && q.material) { var mats = multi(q.material); list = list.filter(function (p) { return mats.indexOf(materialFamily(p)) !== -1; }); }
+    if (ignore !== 'size' && q.size) { var sizes = multi(q.size); list = list.filter(function (p) { return sizes.indexOf(sizeBand(p)) !== -1; }); }
     if (ignore !== 'color' && q.color) { var cols = multi(q.color); list = list.filter(function (p) { return colourFamilies(p).some(function (c) { return cols.indexOf(c) !== -1; }); }); }
     if (ignore !== 'price' && q.maxPrice) list = list.filter(function (p) { return p.price <= Number(q.maxPrice); });
     if (q.q) { var s = q.q.toLowerCase(); list = list.filter(function (p) { return (p.name + ' ' + p.sku + ' ' + p.shape + ' ' + p.material + ' ' + p.collection).toLowerCase().indexOf(s) !== -1; }); }
@@ -234,7 +324,7 @@
     var base = applyShopFilters(q, facet);
     var counts = {};
     base.forEach(function (p) {
-      var vals = facet === 'type' ? [frameFamily(p)] : facet === 'material' ? [materialFamily(p)] : facet === 'color' ? colourFamilies(p) : [];
+      var vals = facet === 'type' ? [frameFamily(p)] : facet === 'material' ? [materialFamily(p)] : facet === 'color' ? colourFamilies(p) : facet === 'size' ? [sizeBand(p)] : [];
       vals.forEach(function (v) { counts[v] = (counts[v] || 0) + 1; });
     });
     return counts;
@@ -250,7 +340,7 @@
   }
   function shopUrl(q) {
     var s = [];
-    ['cat', 'shape', 'gender', 'sort', 'q', 'type', 'material', 'color', 'maxPrice', 'view'].forEach(function (k) { if (q[k]) s.push(k + '=' + encodeURIComponent(q[k])); });
+    ['cat', 'shape', 'gender', 'sort', 'q', 'type', 'material', 'color', 'size', 'maxPrice', 'view'].forEach(function (k) { if (q[k]) s.push(k + '=' + encodeURIComponent(q[k])); });
     return '#/shop' + (s.length ? '?' + s.join('&') : '');
   }
   function viewShop(q) {
@@ -273,9 +363,11 @@
     var typeCounts = facetCounts(q, 'type');
     var matCounts = facetCounts(q, 'material');
     var colCounts = facetCounts(q, 'color');
+    var sizeCounts = facetCounts(q, 'size');
     var typeVals = ['Full Rim', 'Rimless', 'Semi-Rimless', 'Browline'];
     var matVals = ['Titanium', 'Acetate', 'Horn', 'Nylon', 'TR90', 'Metal', 'Other'];
     var colVals = ['Gold', 'Black', 'Silver', 'Brown', 'Green', 'Blue', 'Pink', 'Clear'];
+    var sizeVals = ['S', 'M', 'L', 'XL'];
     var facetGroup = function (title, facet, vals, counts) {
       var sel = multi(q[facet]);
       return '<div class="facet-group"><h3>' + title + '</h3>' + vals.map(function (v) {
@@ -285,10 +377,11 @@
       }).join('') + '</div>';
     };
     var priceCap = q.maxPrice ? Number(q.maxPrice) : PRICE_MAX;
-    var hasFilters = q.cat !== 'all' || q.shape !== 'all' || q.gender !== 'all' || q.q || q.type || q.material || q.color || q.maxPrice;
+    var hasFilters = q.cat !== 'all' || q.shape !== 'all' || q.gender !== 'all' || q.q || q.type || q.material || q.color || q.size || q.maxPrice;
     return '<section class="wrap"><h1 class="section-title">Shop frames</h1>' +
       '<p class="section-sub"><span id="shopCount">' + list.length + ' of ' + PRODUCTS.length + ' frames</span> · Prices in KSh · Gold members pay 25% less on frames.</p>' +
       '<p>Not sure where to start? <a href="#/finder">Take the 2-minute Frame Finder →</a></p>' +
+      (loadTrial().length ? '<p class="trial-banner">🏠 Home trial: ' + loadTrial().length + ' of 4 frames picked — <a href="#/services">review &amp; request →</a></p>' : '') +
       '<div class="toolbar">' + cats.map(function (c) {
         return '<a class="chip' + (q.cat === c[0] ? ' active' : '') + '" href="' + shopUrl(Object.assign({}, q, { cat: c[0] })) + '">' + c[1] + '</a>';
       }).join('') +
@@ -305,6 +398,8 @@
         return '<label><input type="radio" name="gender" data-shop-link="' + esc(shopUrl(Object.assign({}, q, { gender: g[0] }))) + '"' + (q.gender === g[0] ? ' checked' : '') + '> ' + g[1] + ' <span class="facet-count">(' + genderCount(g[0]) + ')</span></label>';
       }).join('') + '</div>' +
       facetGroup('Frame type', 'type', typeVals, typeCounts) +
+      facetGroup('Frame size', 'size', sizeVals, sizeCounts) +
+      '<p class="demo-note" style="margin:.2rem 0 0">Sizes are a rough guide from lens width: S under 50 mm, M 50–51, L 52–53, XL 54 mm or more. <a href="#/size-guide">How sizes work →</a></p>' +
       facetGroup('Material', 'material', matVals, matCounts) +
       facetGroup('Colour', 'color', colVals, colCounts) +
       '<div class="facet-group"><h3>Price</h3><p class="facet-count" id="priceRangeLabel">Up to ' + fmt(priceCap) + '</p>' +
@@ -319,8 +414,47 @@
       '</aside><div><div id="shopGrid">' + gridHTML(list, q.view) + '</div></div></div></section>';
   }
 
-  var pdp = { sku: null, variant: 0, mode: 'complete', lens: 0, qty: 1 };
+  var pdp = { sku: null, variant: 0, mode: 'complete', lens: 0, qty: 1, powerType: 'power', powerChoice: 'later', reSPH: '-2.00', leSPH: '-2.00', samePower: true, addCyl: false, reCYL: '-1.00', reAXIS: '90', leCYL: '-1.00', leAXIS: '90', rxFileName: '' };
   function pdpUnitTotal() { var p = bySku(pdp.sku); if (!p) return 0; return pdp.mode === 'complete' ? p.price + LENS_PACKAGES[pdp.lens].price : p.price; }
+  function lensConfigHTML(p) {
+    var steps = '';
+    /* Step 1 — power type */
+    steps += '<div class="config-step"><p class="config-step-label">Step 1 of 3 — Power type</p><h3>How do you want your lenses?</h3><div class="config-opts">' + POWER_TYPES.map(function (t) {
+      return '<button class="finder-opt config-opt' + (pdp.powerType === t.key ? ' selected' : '') + '" data-action="power-type" data-value="' + t.key + '"><strong>' + t.label + '</strong><span>' + t.sub + '</span></button>';
+    }).join('') + '</div></div>';
+    if (pdp.powerType === 'frame') {
+      steps += '<div class="config-step"><p class="demo-note">Frame only — no lenses, no power needed. You can add lenses later at the store.</p></div>';
+      return steps;
+    }
+    /* Step 2 — choose lenses, shown as Frame + Lens combined prices */
+    steps += '<div class="config-step"><p class="config-step-label">Step 2 of 3 — Choose your lenses <span class="demo-tag">DEMO PRICES</span></p><h3>Pick a lens package</h3>' +
+      LENS_PACKAGES.map(function (l, i) {
+        return '<label class="lens-option"><span><input type="radio" name="lens" data-action="lens" data-i="' + i + '"' + (i === pdp.lens ? ' checked' : '') + '> <strong>' + esc(l.name) + '</strong><br><small style="color:var(--muted)">' + esc(l.note) + '</small></span><span style="text-align:right"><strong>Frame + Lens: ' + fmt(p.price + l.price) + '</strong><br><small style="color:var(--muted)">Lens ' + fmt(l.price) + '</small></span></label>';
+      }).join('') +
+      '<p class="demo-note">No lens package is free — each adds its demo price above. The total at the top of the page updates as you pick.</p></div>';
+    /* Step 3 — add your power */
+    var choice = pdp.powerChoice;
+    steps += '<div class="config-step"><p class="config-step-label">Step 3 of 3 — Add your power</p><h3>Your prescription</h3><div class="config-opts">' +
+      '<button class="finder-opt config-opt' + (choice === 'later' ? ' selected' : '') + '" data-action="power-choice" data-value="later"><strong>Submit power later</strong><span>Buy now, send your prescription within 15 days — your order waits for it.</span></button>' +
+      '<button class="finder-opt config-opt' + (choice === 'manual' ? ' selected' : '') + '" data-action="power-choice" data-value="manual"><strong>Enter power manually</strong><span>Type in your SPH values from your prescription.</span></button>' +
+      '<button class="finder-opt config-opt' + (choice === 'upload' ? ' selected' : '') + '" data-action="power-choice" data-value="upload"><strong>Upload prescription</strong><span>Send us a photo or scan — it stays in your browser in this demo.</span></button></div>';
+    if (choice === 'manual') {
+      steps += '<div class="power-grid"><div><label for="reSPH">Right Eye (RE) — SPH</label><select id="reSPH" data-power-field="reSPH">' + sphOptions(pdp.reSPH) + '</select></div>' +
+        '<div><label for="leSPH">Left Eye (LE) — SPH</label><select id="leSPH" data-power-field="leSPH"' + (pdp.samePower ? ' disabled' : '') + '>' + sphOptions(pdp.samePower ? pdp.reSPH : pdp.leSPH) + '</select></div></div>' +
+        '<label style="font-weight:400;margin-top:.6rem"><input type="checkbox" id="samePower" data-power-field="samePower" style="width:auto"' + (pdp.samePower ? ' checked' : '') + '> Same power in both eyes</label>' +
+        '<label style="font-weight:400"><input type="checkbox" id="addCyl" data-power-field="addCyl" style="width:auto"' + (pdp.addCyl ? ' checked' : '') + '> Add cylindrical power (CYL / AXIS)</label>' +
+        '<div id="cylFields" class="power-grid"' + (pdp.addCyl ? '' : ' style="display:none"') + '><div><label for="reCYL">CYL (Right Eye)</label><select id="reCYL" data-power-field="reCYL">' + cylOptions(pdp.reCYL) + '</select></div>' +
+        '<div><label for="reAXIS">AXIS (Right Eye, 0–180°)</label><input id="reAXIS" data-power-field="reAXIS" type="number" min="0" max="180" value="' + esc(pdp.reAXIS) + '"></div></div>' +
+        '<p class="demo-note">SPH is the main strength on your prescription. If your prescription has CYL and AXIS values, add them too — otherwise leave them off. This is not medical advice; a free eye test can confirm your power.</p>';
+    } else if (choice === 'upload') {
+      steps += '<p style="margin-top:.8rem"><label class="btn ghost" style="cursor:pointer">Choose prescription file<input type="file" id="rxFile" accept="image/*,.pdf" style="display:none"></label>' +
+        (pdp.rxFileName ? ' <strong>' + esc(pdp.rxFileName) + '</strong> — saved in this browser only (demo).' : ' <span class="demo-note">Photo or PDF — stored in your browser only, never uploaded.</span>') + '</p>';
+    } else {
+      steps += '<p class="demo-note" style="margin-top:.6rem">No problem — your order is saved with power marked "to be submitted". Send it within 15 days and we will make your lenses then.</p>';
+    }
+    steps += '</div>';
+    return steps;
+  }
   function updatePdpQtyUI() {
     var total = pdpUnitTotal() * pdp.qty;
     var q1 = document.getElementById('pdpQty'); if (q1) q1.textContent = pdp.qty;
@@ -349,7 +483,7 @@
   function viewProduct(sku) {
     var p = bySku(sku);
     if (!p) return '<section class="wrap"><div class="empty"><h3>Frame not found</h3><p><a href="#/shop">Back to the shop</a></p></div></section>';
-    if (pdp.sku !== sku) pdp = { sku: sku, variant: 0, mode: 'complete', lens: 0, qty: 1 };
+    if (pdp.sku !== sku) pdp = { sku: sku, variant: 0, mode: 'complete', lens: 0, qty: 1, powerType: 'power', powerChoice: 'later', reSPH: '-2.00', leSPH: '-2.00', samePower: true, addCyl: false, reCYL: '-1.00', reAXIS: '90', leCYL: '-1.00', leAXIS: '90', rxFileName: '' };
     var v = p.variants[pdp.variant] || p.variants[0];
     var lens = LENS_PACKAGES[pdp.lens];
     var framePrice = p.price;
@@ -369,17 +503,15 @@
       '<p class="gold-price">Gold member price: ' + fmt(Math.round(total * 0.75)) + ' — save ' + fmt(total - Math.round(total * 0.75)) + '</p>' +
       '<p class="demo-note">Frame price only unless Complete Glasses is chosen. Lens prices below are demo prices.</p>' +
       stockHtml + '<p>Expected delivery: <strong>' + deliveryDate() + '</strong> (Nairobi)</p>' +
+      '<p>Size: <strong>Size ' + sizeBandLabel(sizeBand(p)) + '</strong> · <a href="#/size-guide">how sizes work →</a></p>' +
       '<h3>Colour: ' + esc(v.name) + '</h3><div class="swatches">' + p.variants.map(function (vv, i) {
         return '<button class="swatch' + (i === pdp.variant ? ' active' : '') + '" style="background:' + esc(vv.colorHex) + '" title="' + esc(vv.name) + '" aria-label="' + esc(vv.name) + '" data-action="variant" data-i="' + i + '"></button>';
       }).join('') + '</div>' +
-      '<div class="toggle" role="tablist"><button class="' + (pdp.mode === 'complete' ? 'active' : '') + '" data-action="mode" data-mode="complete">Complete Glasses — frame + lenses</button>' +
-      '<button class="' + (pdp.mode === 'frame' ? 'active' : '') + '" data-action="mode" data-mode="frame">Frame Only</button></div>' +
-      (pdp.mode === 'complete' ? '<h3>Choose your lenses <span class="demo-tag">DEMO PRICES</span></h3>' + LENS_PACKAGES.map(function (l, i) {
-        return '<label class="lens-option"><span><input type="radio" name="lens" data-action="lens" data-i="' + i + '"' + (i === pdp.lens ? ' checked' : '') + '> <strong>' + esc(l.name) + '</strong><br><small style="color:var(--muted)">' + esc(l.note) + '</small></span><strong>' + fmt(l.price) + '</strong></label>';
-      }).join('') : '<p class="demo-note">Frame only — add lenses later at the store or choose Complete Glasses above.</p>') +
+      lensConfigHTML(p) +
       '<div class="pdp-actions"><div class="qty-stepper"><button data-action="pdp-qty" data-delta="-1" aria-label="Decrease quantity">−</button><span id="pdpQty">' + pdp.qty + '</span><button data-action="pdp-qty" data-delta="1" aria-label="Increase quantity">+</button></div>' +
       '<button class="btn" id="pdpAddBtn" data-action="pdp-add-cart">Add to Cart — ' + fmt(total * pdp.qty) + '</button>' +
       '<a class="btn ghost" href="#/tryon?sku=' + p.sku + '">Try On This Frame</a>' +
+      '<button class="btn ghost" data-action="try-home" data-sku="' + p.sku + '">🏠 Try at Home</button>' +
       '<button class="btn ghost wish-btn-inline' + (isWished(p.sku) ? ' active' : '') + '" data-action="wish" data-sku="' + p.sku + '" aria-label="' + (isWished(p.sku) ? 'Remove from wishlist' : 'Save to wishlist') + '" aria-pressed="' + isWished(p.sku) + '">♥ Save</button></div>' +
       '<div class="gold-box"><strong>Gold member?</strong> ' + (isGold()
         ? 'You are a Gold member — your member price is already shown above.'
@@ -388,7 +520,7 @@
       '<tr><th>Model Code / SKU</th><td>' + esc(p.sku) + (v.skuSuffix ? v.skuSuffix : '') + '</td></tr>' +
       '<tr><th>Frame Type</th><td>' + esc(p.frameType) + '</td></tr>' +
       '<tr><th>Shape</th><td>' + esc(p.shape) + '</td></tr>' +
-      '<tr><th>Frame Size</th><td>' + frontWidth(p) + ' mm front width · ' + fitLabel(p) + '</td></tr>' +
+      '<tr><th>Frame Size</th><td>' + frontWidth(p) + ' mm front width · ' + fitLabel(p) + ' · Size ' + sizeBandLabel(sizeBand(p)) + '</td></tr>' +
       '<tr><th>Material</th><td>' + esc(p.material) + '</td></tr>' +
       '<tr><th>Frame Size (E-B-T)</th><td>' + esc(p.dimensions) + ' (lens □ bridge – temple)</td></tr>' +
       '<tr><th>Bridge</th><td>' + p.bridge + ' mm</td></tr>' +
@@ -451,22 +583,66 @@
       '</section>';
   }
 
-  var tryon = { photo: null, sku: 'EK-902', x: 50, y: 38, w: 46, rot: 0 };
+  var tryon = { photo: null, sku: 'EK-902', x: 50, y: 38, w: 46, rot: 0, cam: false, camError: '' };
+  var camStream = null;
+  function stopCamera() {
+    if (camStream) { camStream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} }); camStream = null; }
+    tryon.cam = false;
+  }
+  function startCamera() {
+    tryon.camError = '';
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      tryon.camError = 'Live camera is not available in this browser — photo upload works instead.';
+      render(); return;
+    }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } }).then(function (stream) {
+      camStream = stream; tryon.cam = true; tryon.camError = ''; render();
+    }).catch(function (err) {
+      tryon.cam = false;
+      tryon.camError = 'Camera was not available (' + (err && err.name ? err.name : 'permission denied') + '). No problem — upload a photo instead, it works the same way.';
+      render();
+    });
+  }
+  function captureCamera() {
+    var video = document.getElementById('camVideo');
+    if (!video || !video.videoWidth) { toast('Camera is still starting — try again in a second'); return; }
+    var canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    var data = canvas.toDataURL('image/jpeg', 0.85);
+    try { sessionStorage.setItem('spexlenz-tryon-photo', data); } catch (e) {}
+    tryon.photo = data; stopCamera(); render();
+    toast('Photo captured — now swipe through the frames');
+  }
   try { tryon.photo = sessionStorage.getItem('spexlenz-tryon-photo'); } catch (e) { tryon.photo = null; }
   function viewTryon(q) {
     if (q.sku && bySku(q.sku)) tryon.sku = q.sku;
     var p = bySku(tryon.sku) || PRODUCTS[0];
-    var stage = tryon.photo
-      ? '<img class="face" src="' + tryon.photo + '" alt="Your uploaded photo">' +
+    var stage;
+    if (tryon.cam) {
+      stage = '<video id="camVideo" class="cam-video" autoplay playsinline muted></video>' +
         '<div class="frame-overlay" id="frameOverlay" style="left:' + tryon.x + '%;top:' + tryon.y + '%;width:' + tryon.w + '%;transform:translate(-50%,-50%) rotate(' + tryon.rot + 'deg)">' +
-        '<img src="' + esc(p.gallery[0]) + '" alt="' + esc(p.name) + '"></div>'
-      : '<div><p style="font-size:2rem">📷</p><p><strong>Upload a straight-on photo of your face</strong></p><p class="demo-note">Your photo never leaves your browser — it is stored only in this tab.</p>' +
+        '<img src="' + esc(p.gallery[0]) + '" alt="' + esc(p.name) + '"></div>';
+    } else if (tryon.photo) {
+      stage = '<img class="face" src="' + tryon.photo + '" alt="Your uploaded photo">' +
+        '<div class="frame-overlay" id="frameOverlay" style="left:' + tryon.x + '%;top:' + tryon.y + '%;width:' + tryon.w + '%;transform:translate(-50%,-50%) rotate(' + tryon.rot + 'deg)">' +
+        '<img src="' + esc(p.gallery[0]) + '" alt="' + esc(p.name) + '"></div>';
+    } else {
+      stage = '<div><p style="font-size:2rem">📷</p><p><strong>Upload a straight-on photo of your face</strong></p><p class="demo-note">Your photo never leaves your browser — it is stored only in this tab.</p>' +
         '<p><label class="btn" style="cursor:pointer">Choose a photo<input type="file" id="photoInput" accept="image/*" style="display:none"></label></p></div>';
+    }
     return '<section class="wrap"><h1 class="section-title">Virtual Try-On</h1>' +
-      '<p class="section-sub">One photo, every frame. Upload once, then swipe through the catalog and move each frame into place.</p>' +
+      '<p class="section-sub">One photo, every frame. Upload once, then swipe through the catalog and move each frame into place. Or use your live camera — if it does not work, photo upload is always there as a fallback.</p>' +
       '<div class="tryon-studio"><div><div class="photo-stage" id="photoStage">' + stage + '</div>' +
-      '<p style="margin-top:.7rem;display:flex;gap:.5rem;flex-wrap:wrap"><label class="btn ghost small" style="cursor:pointer">Upload a different photo<input type="file" id="photoInput2" accept="image/*" style="display:none"></label>' +
-      (tryon.photo ? '<button class="btn ghost small" data-action="clear-photo">Remove photo</button>' : '') + '</p></div>' +
+      '<p style="margin-top:.7rem;display:flex;gap:.5rem;flex-wrap:wrap">' +
+      (tryon.cam
+        ? '<button class="btn small" data-action="cam-capture">📸 Capture photo</button><button class="btn ghost small" data-action="cam-cancel">Stop camera</button>'
+        : '<button class="btn small" data-action="cam-start">📷 Use live camera</button>') +
+      '<label class="btn ghost small" style="cursor:pointer">Upload a photo<input type="file" id="photoInput2" accept="image/*" style="display:none"></label>' +
+      (tryon.photo ? '<button class="btn ghost small" data-action="clear-photo">Remove photo</button>' : '') + '</p>' +
+      (tryon.camError ? '<p class="form-msg" style="color:var(--danger)">' + esc(tryon.camError) + '</p>' : '') +
+      (tryon.cam ? '<p class="demo-note">Live camera preview — the frame follows the sliders below. Capture freezes this moment as your try-on photo.</p>' : '') +
+      '</div>' +
       '<div class="tryon-controls"><h2>' + esc(p.name) + '</h2><p class="card-meta">' + esc(p.sku) + ' · ' + fmt(p.price) + ' · Gold ' + fmt(goldPrice(p)) + '</p>' +
       '<label>Frame size <span id="sizeVal">' + tryon.w + '%</span></label><input type="range" id="sizeRange" min="20" max="80" value="' + tryon.w + '">' +
       '<label>Up / down <span id="yVal">' + tryon.y + '%</span></label><input type="range" id="yRange" min="10" max="80" value="' + tryon.y + '">' +
@@ -577,21 +753,112 @@
       '<li><strong>140</strong> — temple in mm: the arm length, from the front to behind your ear.</li></ul>' +
       '<p>The symbol □ between the numbers just means "lens width, bridge, temple".</p></div>' +
       '<div class="info-card" style="margin-top:1rem"><h3>Front width</h3><p>Front width = two lens widths + the bridge. For the same frame: 50 + 50 + 19 = <strong>119 mm</strong>. Compare it with the width of your face, or with a pair you already own.</p></div>' +
-      '<div class="info-card" style="margin-top:1rem"><h3>Narrow, Medium or Wide fit</h3><p>We label every frame by its lens width: <strong>Narrow</strong> is a lens under 50 mm, <strong>Medium</strong> is 50–53 mm, and <strong>Wide</strong> is 54 mm or more. It is a guide, not a rule — a wide frame can still suit a narrow face if you like the look.</p></div>' +
+      '<div class="info-card" style="margin-top:1rem"><h3>Narrow, Medium or Wide fit</h3><p>We label every frame by its lens width: <strong>Narrow</strong> is a lens under 50 mm, <strong>Medium</strong> is 50–53 mm, and <strong>Wide</strong> is 54 mm or more. It is a guide, not a rule — a wide frame can still suit a narrow face if you like the look.</p>' +
+      '<p><strong>Shop sizes:</strong> S is a lens under 50 mm, M is 50–51 mm, L is 52–53 mm, and XL is 54 mm or more. Use the "Frame size" filter in the shop to shop by size.</p></div>' +
       '<h2 style="margin-top:1.6rem">Every frame, measured</h2>' +
-      '<table class="spec-table"><tr><th>Frame</th><th>E-B-T</th><th>Front width</th><th>Fit</th></tr>' +
-      PRODUCTS.map(function (p) { return '<tr><td><a href="#/product/' + p.sku + '">' + esc(p.name) + '</a></td><td>' + esc(p.dimensions) + '</td><td>' + frontWidth(p) + ' mm</td><td>' + fitLabel(p) + '</td></tr>'; }).join('') + '</table>' +
+      '<table class="spec-table"><tr><th>Frame</th><th>E-B-T</th><th>Front width</th><th>Size</th><th>Fit</th></tr>' +
+      PRODUCTS.map(function (p) { return '<tr><td><a href="#/product/' + p.sku + '">' + esc(p.name) + '</a></td><td>' + esc(p.dimensions) + '</td><td>' + frontWidth(p) + ' mm</td><td>' + sizeBand(p) + '</td><td>' + fitLabel(p) + '</td></tr>'; }).join('') + '</table>' +
       '<p style="margin-top:1rem"><a class="btn" href="#/shop">Shop Frames</a> <a class="btn ghost" href="#/book">Book a Free Eye Test</a></p></section>';
   }
 
+  function viewBuyingGuide() {
+    return '<section class="wrap"><h1 class="section-title">The Buying Guide</h1>' +
+      '<p class="section-sub">Everything you need to pick the right pair — in plain words, no jargon. If you are ever unsure, <a href="#/book">book a free eye test</a> and ask our team.</p>' +
+      '<div class="info-card"><h3>Parts of a frame</h3><p>A pair of glasses has four main parts. The <strong>front</strong> is the part you see from the front — it holds the lenses. The <strong>lenses</strong> are the clear (or tinted) pieces you see through. The <strong>bridge</strong> is the bit that sits on your nose and joins the two lenses. The <strong>temples</strong> are the arms that run back to your ears and hold the frame on your face.</p></div>' +
+      '<div class="info-card" style="margin-top:1rem"><h3>Frame sizes — and how to measure</h3><p>Every frame lists three numbers, called E-B-T: lens width, bridge width and temple length, all in millimetres. For example, 50 □ 19 – 140 means a 50 mm lens, a 19 mm bridge and 140 mm arms. To find your size, measure a pair you already own (the numbers are often printed inside the arm), or measure across your face at the temples. Our shop sizes are a rough guide: <strong>S</strong> is a lens under 50 mm, <strong>M</strong> is 50–51 mm, <strong>L</strong> is 52–53 mm and <strong>XL</strong> is 54 mm or more. Full measurements for every frame are on the <a href="#/size-guide">Size Guide</a>.</p></div>' +
+      '<h2 style="margin-top:1.6rem">Face shape × frame shape</h2>' +
+      '<p class="section-sub">A guide, not a rule — the best frame is the one you like wearing.</p>' +
+      '<table class="spec-table"><tr><th>Your face</th><th>Shapes that usually suit it</th><th>Why</th></tr>' +
+      '<tr><td>Oval</td><td>Most shapes — round, square, rectangle, cat-eye, aviator</td><td>An oval face is balanced, so most shapes work.</td></tr>' +
+      '<tr><td>Round</td><td>Square, rectangle, aviator</td><td>Straight lines and angles add definition to a round face.</td></tr>' +
+      '<tr><td>Square</td><td>Round, cat-eye, aviator, rimless</td><td>Curves soften a strong jaw and broad forehead.</td></tr>' +
+      '<tr><td>Heart</td><td>Round, cat-eye, rimless, browline</td><td>Lighter, rounder shapes balance a wider forehead and narrower chin.</td></tr>' +
+      '<tr><td>Long</td><td>Round, square, oversized styles</td><td>Taller lenses balance a longer face.</td></tr></table>' +
+      '<h2 style="margin-top:1.6rem">Materials compared</h2>' +
+      '<table class="spec-table"><tr><th>Material</th><th>Feels like</th><th>Good for</th></tr>' +
+      '<tr><td>Titanium</td><td>Very light, strong, barely-there on the nose</td><td>All-day wear, sensitive skin, thin elegant frames</td></tr>' +
+      '<tr><td>Acetate</td><td>Warm, smooth, comes in rich colours and patterns</td><td>Bold colours, classic looks, thicker statement frames</td></tr>' +
+      '<tr><td>TR90</td><td>Light, bendy, hard to break</td><td>Active days, kids, anyone who drops their glasses</td></tr>' +
+      '<tr><td>Metal</td><td>Slim, sturdy, cool to the touch</td><td>Minimal frames, adjustable nose pads, a tidy look</td></tr></table>' +
+      '<h2 style="margin-top:1.6rem">Lens coatings, in one line each</h2>' +
+      '<ul class="lens-list"><li><strong>Scratch-resistant</strong> — a hard layer that helps lenses survive everyday knocks.</li>' +
+      '<li><strong>Anti-glare</strong> — cuts reflections, so your eyes are easier to see and night driving is clearer.</li>' +
+      '<li><strong>UV protection</strong> — blocks the sun\'s ultraviolet rays, like sunscreen for your eyes.</li>' +
+      '<li><strong>Blue-cut</strong> — filters some blue light from screens, for long days at a laptop.</li>' +
+      '<li><strong>Hydrophobic</strong> — water and smudges slide off more easily, so lenses stay cleaner.</li></ul>' +
+      '<h2 style="margin-top:1.6rem">Prescription types</h2>' +
+      '<table class="spec-table"><tr><th>Type</th><th>What it is for</th></tr>' +
+      '<tr><td>Single vision</td><td>One strength across the whole lens — for short sight (far away is blurry) or long sight (close up is blurry).</td></tr>' +
+      '<tr><td>Bifocal</td><td>Two strengths in one lens — distance on top, reading at the bottom, with a visible line between them.</td></tr>' +
+      '<tr><td>Progressive</td><td>Distance, middle and reading in one lens, blending smoothly with no visible line — for people who need help at every distance.</td></tr></table>' +
+      '<h2 style="margin-top:1.6rem">Looking after your glasses</h2>' +
+      '<ul class="lens-list"><li>Clean lenses with the cloth, not your shirt — fabric scratches the coating over time.</li>' +
+      '<li>Rinse off dust with water before wiping, so grit does not scratch.</li>' +
+      '<li>Keep them in the case when you are not wearing them, lenses facing up.</li>' +
+      '<li>Never leave them on a car dashboard in the sun — heat warps frames and coatings.</li>' +
+      '<li>Hold frames by the front, not one arm, when you take them off — it keeps them straight.</li></ul>' +
+      '<p style="margin-top:1.2rem"><a class="btn" href="#/shop">Shop Frames</a> <a class="btn ghost" href="#/book">Book a Free Eye Test</a></p></section>';
+  }
+
+  function storeStatus() {
+    /* Open/closed from the stated hours, in Nairobi time. */
+    var parts = {};
+    try {
+      new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Nairobi', weekday: 'short', hour: 'numeric', minute: 'numeric', hour12: false }).formatToParts(new Date()).forEach(function (x) { parts[x.type] = x.value; });
+    } catch (e) { return { open: null, text: 'Hours: Mon–Fri 9–6 · Sat 9–5 · Sun 9–2' }; }
+    var day = parts.weekday || '';
+    var h = Number(parts.hour || 0) + Number(parts.minute || 0) / 60;
+    var open, close;
+    if (day === 'Sun') { open = 9; close = 14; } else if (day === 'Sat') { open = 9; close = 17; } else { open = 9; close = 18; }
+    var fmtHour = function (x) { return x === 12 ? '12:00 PM' : x > 12 ? (x - 12) + ':00 PM' : x + ':00 AM'; };
+    if (h >= open && h < close) return { open: true, text: 'Open now — closes ' + fmtHour(close) + ' today' };
+    if (h < open) return { open: false, text: 'Closed — opens ' + fmtHour(open) + ' today' };
+    return { open: false, text: 'Closed — opens 9:00 AM tomorrow' };
+  }
+
+  function viewServices() {
+    var trial = loadTrial().map(bySku).filter(Boolean);
+    var trials = [];
+    try { trials = JSON.parse(localStorage.getItem('spexlenz-trials') || '[]'); } catch (e) { trials = []; }
+    var today = new Date().toISOString().slice(0, 10);
+    return '<section class="wrap"><h1 class="section-title">Services</h1>' +
+      '<p class="section-sub">Ways to try before you buy — at home, or with our team. Everything here is a demo: no payment, no account, nothing leaves your browser.</p>' +
+      '<div class="info-card"><h3>🏠 Try at Home <span class="demo-tag">DEMO</span></h3>' +
+      '<p>Pick up to 4 frames, try them on at home, and keep only the ones you love. Here is how it works:</p>' +
+      '<ol><li>Pick frames — tap "Try at home" on any product or shop card (up to 4).</li><li>Request a trial below with your name, phone and a date.</li><li>Try them at home for a few days, then decide.</li></ol>' +
+      '<p class="demo-note">Demo service: in this storefront the request is saved in your browser only — no frames are actually sent. A small trial fee may apply in the real service; the amount is still to be confirmed.</p>' +
+      (trial.length
+        ? '<h3>Your trial list (' + trial.length + ' of 4)</h3>' + trial.map(function (p) {
+          return '<p><strong>' + esc(p.name) + '</strong> · ' + esc(p.sku) + ' · ' + fmt(p.price) + ' <button class="link-btn" data-action="trial-remove" data-sku="' + p.sku + '">Remove</button></p>';
+        }).join('')
+        : '<p class="demo-note">Your trial list is empty. Pick frames from the <a href="#/shop">shop</a> or a product page.</p>') +
+      '<div class="form-card" style="margin:1rem 0 0"><form id="trialForm">' +
+      '<label for="trName">Full name</label><input id="trName" required placeholder="e.g. Amina Kamau">' +
+      '<label for="trPhone">Phone (WhatsApp)</label><input id="trPhone" required type="tel" placeholder="e.g. 07xx xxx xxx">' +
+      '<label for="trDate">Preferred date</label><input id="trDate" required type="date" min="' + today + '">' +
+      '<p style="margin-top:1rem"><button class="btn block" type="submit" ' + (trial.length ? '' : 'disabled') + '>Request Home Trial' + (trial.length ? ' — ' + trial.length + ' frame' + (trial.length === 1 ? '' : 's') : '') + '</button></p></form>' +
+      '<div id="trialMsg"></div>' +
+      (trials.length ? '<h3 style="margin-top:1rem">Your trial requests (this browser)</h3>' + trials.map(function (t) {
+        return '<p><strong>' + esc(t.ref) + '</strong> — ' + esc(t.name) + ' · ' + esc(t.date) + ' · ' + t.frames.length + ' frame' + (t.frames.length === 1 ? '' : 's') + '</p>';
+      }).join('') : '') + '</div></div>' +
+      '<div class="info-card" style="margin-top:1.2rem"><h3>👁 Home Eye Test <span class="demo-tag">DEMO</span></h3>' +
+      '<p>A simple eye test at your home, done by our team, instead of coming to the store. It covers the basics: a vision check and a look at your current glasses, if you have any.</p>' +
+      '<p><strong>Good to know before you book:</strong></p><ul><li>For adults — children\'s eye tests are best done in store.</li><li>You will need a well-lit room.</li><li>You will need a little space to stand back from the test chart.</li><li>It is a basic screening, not a full clinic check — if anything needs a closer look, we will say so and point you to the store.</li></ul>' +
+      '<p><a class="btn" href="#/book">Book a Home Eye Test — same booking page →</a></p>' +
+      '<p class="demo-note">Demo: booking uses the same free eye-test form. Mention "home eye test" in the notes so we know what you want.</p></div></section>';
+  }
+
   function viewStores() {
+    var st = storeStatus();
     return '<section class="wrap"><h1 class="section-title">Our stores</h1>' +
       '<p class="section-sub">Come and try frames on in person — or book a free eye test first.</p>' +
       '<div class="store-grid"><div class="info-card"><h3>Nairobi store <span class="demo-tag">DEMO</span></h3>' +
+      '<p><span class="store-status ' + (st.open === true ? 'open' : st.open === false ? 'closed' : '') + '">' + esc(st.text) + '</span></p>' +
       '<p><strong>Address:</strong> to be confirmed.<br><strong>Phone:</strong> to be confirmed.</p>' +
       '<p><strong>Hours</strong><br>Mon–Fri: 9:00 AM – 6:00 PM<br>Sat: 9:00 AM – 5:00 PM<br>Sun: 9:00 AM – 2:00 PM</p>' +
+      '<p><strong>Services here:</strong> free eye test, free repair check, frame fitting help, Try at Home pick-up.</p>' +
       '<p class="demo-note">Demo store details — the real SpexLenz address and phone are still to be confirmed.</p>' +
-      '<p><a class="btn" href="#/book">Book Free Eye Test →</a></p></div>' +
+      '<p><a class="btn" href="#/book">Book Free Appointment →</a> <a class="btn ghost" href="#/services">Try at Home</a></p></div>' +
       '<div class="info-card"><h3>What to expect in store</h3><ul><li>Free eye test with our team</li><li>Free repair check on any frame</li><li>Try every frame in the collection</li><li>Help with size, fit and lens choices</li></ul>' +
       '<p>Prefer to browse first? <a href="#/shop">Shop frames online</a> or <a href="#/tryon">try them on virtually</a>.</p></div></div></section>';
   }
@@ -616,6 +883,7 @@
       var p = bySku(i.sku);
       return '<div class="cart-item"><img src="' + esc(p ? p.gallery[0] : '') + '" alt="' + esc(i.sku) + '">' +
         '<div style="flex:1"><strong>' + esc(p ? p.name : i.sku) + '</strong><br><small style="color:var(--muted)">' + esc(i.variant) + ' · ' + (i.mode === 'complete' ? 'Complete Glasses' : 'Frame Only') + (i.lens ? ' · ' + esc(i.lens) : '') + '</small>' +
+        (i.power ? '<br><small style="color:var(--muted)">👁 ' + esc(i.power) + '</small>' : '') +
         '<div class="qty"><button data-action="qty" data-key="' + esc(i.key) + '" data-delta="-1" aria-label="Decrease quantity">−</button><span>' + i.qty + '</span><button data-action="qty" data-key="' + esc(i.key) + '" data-delta="1" aria-label="Increase quantity">+</button>' +
         '<button class="btn ghost small" style="margin-left:auto" data-action="remove" data-key="' + esc(i.key) + '">Remove</button></div></div>' +
         '<strong>' + fmt((i.framePrice + i.lensPrice) * i.qty) + '</strong></div>';
@@ -651,6 +919,8 @@
   function render() {
     var hash = location.hash || '#/';
     var path = hash.slice(2).split('?')[0];
+    if (path !== 'tryon' && tryon.cam) stopCamera();
+    closeSearchOverlay();
     var q = parseQuery(hash);
     var html = '';
     if (path === '' || path === '/') html = viewHome();
@@ -663,6 +933,8 @@
     else if (path === 'wishlist') html = viewWishlist();
     else if (path === 'finder') html = viewFinder();
     else if (path === 'size-guide') html = viewSizeGuide();
+    else if (path === 'buying-guide') html = viewBuyingGuide();
+    else if (path === 'services') html = viewServices();
     else if (path === 'stores') html = viewStores();
     else html = viewHome();
     view.innerHTML = html;
@@ -744,6 +1016,7 @@
         var r = new FileReader();
         r.onload = function () {
           try { sessionStorage.setItem('spexlenz-tryon-photo', r.result); } catch (err) { /* large photo: keep in memory only */ }
+          stopCamera();
           tryon.photo = r.result; render();
         };
         r.readAsDataURL(f);
@@ -781,6 +1054,57 @@
         ov.addEventListener('pointerup', up);
       });
     }
+    // Lens configurator power fields (product page, step 3)
+    view.querySelectorAll('[data-power-field]').forEach(function (el) {
+      el.addEventListener('change', function () {
+        var f = el.getAttribute('data-power-field');
+        if (f === 'samePower') {
+          pdp.samePower = el.checked;
+          if (pdp.samePower) pdp.leSPH = pdp.reSPH;
+          render();
+        } else if (f === 'addCyl') {
+          pdp.addCyl = el.checked;
+          var cf = document.getElementById('cylFields');
+          if (cf) cf.style.display = pdp.addCyl ? '' : 'none';
+        } else if (f === 'reAXIS') {
+          pdp.reAXIS = String(Math.max(0, Math.min(180, Number(el.value) || 0)));
+        } else {
+          pdp[f] = el.value;
+          if (f === 'reSPH' && pdp.samePower) pdp.leSPH = el.value;
+        }
+      });
+    });
+    var rx = document.getElementById('rxFile');
+    if (rx) rx.addEventListener('change', function () {
+      var f = rx.files && rx.files[0];
+      if (!f) return;
+      pdp.rxFileName = f.name;
+      render();
+      toast('Prescription attached: ' + f.name + ' (demo — stays in your browser)');
+    });
+    // Home trial request form (services page)
+    var tf = document.getElementById('trialForm');
+    if (tf) tf.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var name = document.getElementById('trName').value.trim();
+      var phone = document.getElementById('trPhone').value.trim();
+      var date = document.getElementById('trDate').value;
+      var frames = loadTrial();
+      var msg = document.getElementById('trialMsg');
+      if (!frames.length) { if (msg) msg.innerHTML = '<p class="form-msg" style="color:var(--danger)">Pick at least one frame for your trial first — tap "Try at home" on a product or shop card.</p>'; return; }
+      if (!name || !phone || !date) { if (msg) msg.innerHTML = '<p class="form-msg" style="color:var(--danger)">Please fill in name, phone and a date.</p>'; return; }
+      var ref = 'SPX-TH-' + Math.floor(1000 + Math.random() * 9000);
+      var trials = [];
+      try { trials = JSON.parse(localStorage.getItem('spexlenz-trials') || '[]'); } catch (err) { trials = []; }
+      trials.push({ ref: ref, name: name, phone: phone, date: date, frames: frames.slice() });
+      localStorage.setItem('spexlenz-trials', JSON.stringify(trials));
+      saveTrial([]);
+      toast('Home trial requested — ' + ref);
+      render();
+    });
+    // Live-camera video: attach the stream once the video element exists
+    var cv = document.getElementById('camVideo');
+    if (cv && camStream) { cv.srcObject = camStream; if (cv.play) cv.play().catch(function () {}); }
   }
 
   /* ---------- global clicks ---------- */
@@ -797,15 +1121,28 @@
     else if (a === 'filter-shape') { location.hash = shopUrl({ cat: 'all', shape: t.getAttribute('data-shape') }); }
     else if (a === 'variant') { pdp.variant = Number(t.getAttribute('data-i')); render(); }
     else if (a === 'mode') { pdp.mode = t.getAttribute('data-mode'); render(); }
+    else if (a === 'power-type') {
+      pdp.powerType = t.getAttribute('data-value');
+      pdp.mode = pdp.powerType === 'frame' ? 'frame' : 'complete';
+      render();
+    }
+    else if (a === 'power-choice') { pdp.powerChoice = t.getAttribute('data-value'); render(); }
     else if (a === 'lens') { pdp.lens = Number(t.getAttribute('data-i')); render(); }
-    else if (a === 'pdp-add-cart') { addToCart(pdp.sku, { variant: pdp.variant, mode: pdp.mode, lens: pdp.lens, qty: pdp.qty }); }
+    else if (a === 'pdp-add-cart') { addToCart(pdp.sku, { variant: pdp.variant, mode: pdp.mode, lens: pdp.lens, qty: pdp.qty, powerType: pdp.powerType, power: powerSummary() }); }
+    else if (a === 'try-home') { e.stopPropagation(); addToTrial(sku); if ((location.hash || '#/').indexOf('#/services') === 0) render(); }
+    else if (a === 'trial-remove') { saveTrial(loadTrial().filter(function (s) { return s !== sku; })); toast('Removed from your home trial list'); render(); }
+    else if (a === 'cam-start') { startCamera(); }
+    else if (a === 'cam-capture') { captureCamera(); }
+    else if (a === 'cam-cancel') { stopCamera(); render(); }
+    else if (a === 'recent-search') { doOverlaySearch(t.getAttribute('data-q')); }
+    else if (a === 'clear-recent') { localStorage.removeItem('spexlenz-recent-searches'); renderSearchRecent(); }
     else if (a === 'pdp-qty' || a === 'sticky-qty') {
       var stock = (bySku(pdp.sku) || {}).stock || 99;
       pdp.qty = Math.max(1, Math.min(stock, pdp.qty + Number(t.getAttribute('data-delta'))));
       updatePdpQtyUI();
     }
-    else if (a === 'sticky-add-cart') { addToCart(pdp.sku, { variant: pdp.variant, mode: pdp.mode, lens: pdp.lens, qty: pdp.qty }); }
-    else if (a === 'sticky-buy-frame') { addToCart(pdp.sku, { variant: pdp.variant, mode: 'frame', qty: pdp.qty }); }
+    else if (a === 'sticky-add-cart') { addToCart(pdp.sku, { variant: pdp.variant, mode: pdp.mode, lens: pdp.lens, qty: pdp.qty, powerType: pdp.powerType, power: powerSummary() }); }
+    else if (a === 'sticky-buy-frame') { addToCart(pdp.sku, { variant: pdp.variant, mode: 'frame', qty: pdp.qty, powerType: 'frame', power: 'Frame Only — no lenses' }); }
     else if (a === 'wish') {
       e.stopPropagation();
       toggleWish(sku);
@@ -857,8 +1194,70 @@
   });
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && e.target.classList && (e.target.classList.contains('card') || e.target.classList.contains('list-row'))) { location.hash = '#/product/' + e.target.getAttribute('data-sku'); }
-    if (e.key === 'Escape') closeCart();
+    if (e.key === 'Escape') { closeCart(); closeSearchOverlay(); }
   });
+
+  /* ---------- full-screen search overlay ---------- */
+  function searchSuggestions(q) {
+    var s = (q || '').trim().toLowerCase();
+    if (!s) return [];
+    var out = [];
+    PRODUCTS.forEach(function (p) {
+      if ((p.name + ' ' + p.sku + ' ' + p.shape + ' ' + p.collection + ' ' + p.material).toLowerCase().indexOf(s) !== -1) out.push({ type: 'product', p: p });
+    });
+    Object.keys(SHAPE_MAP).forEach(function (sh) {
+      if (sh.indexOf(s) !== -1) out.push({ type: 'shape', key: sh });
+    });
+    var cols = [];
+    PRODUCTS.forEach(function (p) { if (cols.indexOf(p.collection) === -1 && p.collection.toLowerCase().indexOf(s) !== -1) cols.push(p.collection); });
+    cols.forEach(function (c) { out.push({ type: 'collection', key: c }); });
+    return out.slice(0, 8);
+  }
+  function renderSearchSuggest() {
+    var inp = document.getElementById('overlaySearch');
+    var box = document.getElementById('searchSuggest');
+    if (!inp || !box) return;
+    var q = inp.value.trim();
+    if (!q) { box.innerHTML = ''; return; }
+    var sug = searchSuggestions(q);
+    box.innerHTML = (sug.length ? sug.map(function (s) {
+      if (s.type === 'product') return '<a class="suggest-row" href="#/product/' + s.p.sku + '"><span><strong>' + esc(s.p.name) + '</strong><br><small>' + esc(s.p.sku) + ' · ' + esc(s.p.shape) + ' · ' + esc(s.p.collection) + '</small></span><strong>' + fmt(s.p.price) + '</strong></a>';
+      if (s.type === 'shape') return '<a class="suggest-row" href="#/shop?shape=' + encodeURIComponent(s.key) + '"><span>Shape: <strong>' + esc(s.key) + '</strong></span><span>Shop →</span></a>';
+      return '<a class="suggest-row" href="#/shop?q=' + encodeURIComponent(s.key) + '"><span>Collection: <strong>' + esc(s.key) + '</strong></span><span>Shop →</span></a>';
+    }).join('') : '<p class="demo-note">No matches — try a shape (round, square), a material (titanium, acetate) or a frame name.</p>') +
+      '<a class="suggest-row" href="#/shop?q=' + encodeURIComponent(q) + '"><span>Search for "<strong>' + esc(q) + '</strong>"</span><span>→</span></a>';
+  }
+  function renderSearchRecent() {
+    var box = document.getElementById('searchRecent');
+    if (!box) return;
+    var r = loadRecent();
+    if (!r.length) { box.innerHTML = '<p class="demo-note">No recent searches yet.</p>'; return; }
+    box.innerHTML = '<p class="recent-title">Recent searches <button class="link-btn" data-action="clear-recent">Clear</button></p>' +
+      r.map(function (x) { return '<button class="chip recent-chip" data-action="recent-search" data-q="' + esc(x) + '">' + esc(x) + '</button>'; }).join('');
+  }
+  function openSearchOverlay() {
+    var ov = document.getElementById('searchOverlay');
+    if (!ov) return;
+    ov.classList.add('open'); ov.setAttribute('aria-hidden', 'false');
+    var inp = document.getElementById('overlaySearch');
+    var hs = document.getElementById('headerSearch');
+    if (inp) { inp.value = hs ? hs.value : ''; inp.focus(); }
+    renderSearchSuggest();
+    renderSearchRecent();
+  }
+  function closeSearchOverlay() {
+    var ov = document.getElementById('searchOverlay');
+    if (!ov) return;
+    ov.classList.remove('open'); ov.setAttribute('aria-hidden', 'true');
+  }
+  function doOverlaySearch(v) {
+    v = (v || '').trim();
+    if (!v) return;
+    recordRecent(v);
+    closeSearchOverlay();
+    if (location.hash.indexOf('#/shop') === 0) { var q = parseQuery(location.hash); q.q = v; location.hash = shopUrl(q); }
+    else location.hash = shopUrl({ q: v });
+  }
 
   /* ---------- header / footer ---------- */
   document.getElementById('cartBtn').addEventListener('click', openCart);
@@ -867,13 +1266,18 @@
   document.getElementById('menuBtn').addEventListener('click', function () { document.getElementById('mobileNav').classList.toggle('open'); });
   document.getElementById('mobileNav').addEventListener('click', function (e) { if (e.target.tagName === 'A') document.getElementById('mobileNav').classList.remove('open'); });
   var hs = document.getElementById('headerSearch');
-  function doHeaderSearch() {
-    var v = hs.value.trim();
-    if (location.hash.indexOf('#/shop') === 0) { var q = parseQuery(location.hash); q.q = v; location.hash = shopUrl(q); }
-    else location.hash = shopUrl({ q: v });
-  }
-  hs.addEventListener('keydown', function (e) { if (e.key === 'Enter') doHeaderSearch(); });
-  document.getElementById('searchBtn').addEventListener('click', doHeaderSearch);
+  hs.addEventListener('click', openSearchOverlay);
+  hs.addEventListener('focus', openSearchOverlay);
+  hs.addEventListener('keydown', function (e) { if (e.key === 'Enter') doOverlaySearch(hs.value); });
+  document.getElementById('searchBtn').addEventListener('click', openSearchOverlay);
+  document.getElementById('closeSearch').addEventListener('click', closeSearchOverlay);
+  document.getElementById('searchOverlay').addEventListener('click', function (e) { if (e.target === this) closeSearchOverlay(); });
+  var os = document.getElementById('overlaySearch');
+  os.addEventListener('input', renderSearchSuggest);
+  os.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') doOverlaySearch(os.value);
+    if (e.key === 'Escape') closeSearchOverlay();
+  });
   document.getElementById('newsletterForm').addEventListener('submit', function (e) {
     e.preventDefault();
     var em = document.getElementById('newsletterEmail').value.trim();

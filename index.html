@@ -37,6 +37,8 @@
     <a href="#/shop?cat=kids">Kids</a>
     <a href="#/gold">Gold Membership</a>
     <a href="#/book">Book Free Eye Test</a>
+    <a href="#/services">Services — Try at Home &amp; Home Eye Test</a>
+    <a href="#/buying-guide">Buying Guide</a>
     <a href="#/tryon">Virtual Try-On</a>
     <a href="#/finder">Frame Finder</a>
     <a href="#/stores">Our Stores</a>
@@ -70,6 +72,8 @@
       <h3>Help</h3>
       <a href="#/gold">Gold Membership</a>
       <a href="#/book">Book Free Eye Test</a>
+      <a href="#/services">Services — Try at Home &amp; Home Eye Test</a>
+      <a href="#/buying-guide">Buying Guide</a>
       <a href="#/stores">Our Stores</a>
       <a href="#/finder">Frame Finder</a>
       <a href="#/size-guide">Size Guide</a>
@@ -102,6 +106,15 @@
 </aside>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<div class="search-overlay" id="searchOverlay" role="dialog" aria-label="Search" aria-hidden="true">
+  <div class="search-overlay-inner">
+    <button id="closeSearch" class="icon-btn" aria-label="Close search">✕</button>
+    <input id="overlaySearch" type="search" placeholder="Search frames, shapes, collections…" autocomplete="off" aria-label="Search frames">
+    <div id="searchSuggest" class="search-suggest"></div>
+    <div id="searchRecent" class="search-recent"></div>
+  </div>
+</div>
 
 <script src="data.js"></script>
 <script src="app.js"></script>
