@@ -41,9 +41,13 @@ Or double-click `index.html`. (The HTTP server route is more reliable for localS
 | `#/gold` | Gold membership — KSh 500/year, benefits, FAQ, join/leave (demo) |
 | `#/book` | Book a free eye test — form saved to localStorage, confirmation reference |
 | `#/tryon` | Virtual try-on — upload one face photo, swipe the catalog, drag/resize/rotate the frame overlay |
+| `#/wishlist` | Wishlist — frames saved with the ♥, stored in this browser only |
+| `#/finder` | Frame Finder — 4-question quiz (face shape, use, budget, fit) recommending 3 frames |
+| `#/size-guide` | How frame sizes work — E-B-T, front width and fit labels, in plain words |
+| `#/stores` | Our stores — demo Nairobi store, hours, book a free eye test |
 | `#/about` | About SpexLenz |
 
-Other features: cart drawer (add / remove / quantity, Gold totals, demo checkout — no payment taken), header search, newsletter signup (localStorage only), pointer-parallax tilt cards (disabled under `prefers-reduced-motion` and on touch devices), mobile-responsive layout.
+Other features: cart drawer (add / remove / quantity, Gold totals, demo checkout — no payment taken), header search, newsletter signup (localStorage only), pointer-parallax tilt cards (disabled under `prefers-reduced-motion` and on touch devices), mobile-responsive layout. Shop cards carry colour swatches you can tap to pick a colour; product pages have a sticky bottom bar (name, price, quantity, Add to Cart / Buy Frame Only) that hides while the main buy buttons are on screen; product pages also show similar frames, a lens guide for that frame's lens types, and a link to the size guide. The shop has a filter sidebar with counts per facet, a price-range slider and a Grid/List toggle, all sharing one filter state with the category tabs, shape chips, sort and search.
 
 ## How to deploy free
 
@@ -53,6 +57,10 @@ Other features: cart drawer (add / remove / quantity, Gold totals, demo checkout
 3. The site goes live at `https://oram15.github.io/SpexLenz/`.
 
 **Vercel** (alternative): import the same repo, no build command, output directory `.` (root). It deploys as a static site.
+
+## Latest update (1 Dec 2026)
+
+The Lens2Cart gaps are filled: sticky product bottom bar, colour swatches on shop cards, shop sidebar with facet counts + price slider + Grid/List toggle, wishlist (♥, `spexlenz-wishlist` in localStorage), similar frames on product pages, Frame Finder quiz, size guide, per-frame lens guide, Stores page, and a home "Member offers" strip (Gold 25% only — no other discounts invented). Full detail in `docs/lens2cart-teardown-2026-12-01.md`. A live-browser walk of lenskart.com is still running and will add a second pass later.
 
 ## What is demo (not real)
 
