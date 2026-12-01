@@ -6,6 +6,9 @@
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
+/* Keep scrolled-to headings clear of the sticky header (header is ~58px; 100px also covers the wrapped mobile header). */
+[id]{scroll-margin-top:100px}
+.section-title{scroll-margin-top:100px}
 body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg);line-height:1.55}
 img{max-width:100%;display:block}
 a{color:var(--accent);text-decoration:none}
@@ -170,7 +173,10 @@ section{padding:2.5rem 1rem}
 .cart-drawer.open{transform:none}
 .drawer-head{display:flex;justify-content:space-between;align-items:center;padding:1rem 1.2rem;border-bottom:1px solid var(--line)}
 .icon-btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:.35rem .6rem}
-.cart-items{flex:1;overflow-y:auto;padding:1rem 1.2rem}
+/* flex:0 1 auto (not flex:1) so the subtotal follows the last item instead of
+   being pushed to the bottom of a tall drawer, which left a large empty gap
+   above it when the cart was short. The items area still scrolls when full. */
+.cart-items{flex:0 1 auto;min-height:0;overflow-y:auto;padding:1rem 1.2rem}
 .cart-item{display:flex;gap:.8rem;border-bottom:1px solid var(--line);padding:.7rem 0}
 .cart-item img{width:74px;height:56px;object-fit:cover;border-radius:8px}
 .cart-item .qty{display:flex;gap:.4rem;align-items:center;margin-top:.4rem}
@@ -381,7 +387,8 @@ a.header-icon-btn{color:var(--ink)}
 
 /* Shape scroller */
 .shape-scroller-wrap{position:relative;margin-top:1.4rem}
-.shape-scroller{display:flex;gap:.9rem;overflow-x:auto;padding:.2rem;scrollbar-width:thin}
+.shape-scroller{display:flex;gap:.9rem;overflow-x:auto;padding:.2rem;scrollbar-width:none}
+.shape-scroller::-webkit-scrollbar{display:none}
 .shape-scroller .shape-tile{flex:0 0 150px}
 .shape-tile-line .shape-glyph svg{width:56px;height:56px;margin:0 auto}
 .scroller-arrow{position:absolute;top:50%;transform:translateY(-50%);z-index:2;width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:#fff;box-shadow:var(--shadow);font-size:1.1rem;font-weight:800}
@@ -514,15 +521,27 @@ body.drawer-open{overflow:hidden}
 .card-swatches-row .card-swatches{justify-content:flex-end}
 .off-label{color:#d92d20;font-weight:800;font-size:.85rem}
 
-/* Product page v4 */
+/* Product page v4 — two-column layout. The LEFT column holds the gallery,
+   accordions and similar frames, so it is much taller than the info column.
+   The info column is sticky inside that tall grid row: it stays pinned under
+   the header while the left side scrolls, and scrolls internally if its own
+   content is taller than the viewport. (Previously the accordions sat OUTSIDE
+   the grid, so the grid row ended at the info column's own height and the
+   sticky column had nowhere to travel — it scrolled off with the page.)
+   .pdp-left must not create a scroll container of its own, or sticky breaks. */
 .pdp-v4{display:grid;grid-template-columns:1fr 1fr;gap:2rem;align-items:start}
+.pdp-left{min-width:0}
 .pdp-gallery{position:relative}
 .pdp-gal-img{border:1px solid var(--line);border-radius:var(--radius);background:var(--soft);overflow:hidden;margin-bottom:1rem;aspect-ratio:4/3}
 .pdp-gal-img img{width:100%;height:100%;object-fit:cover}
 .gal-counter{position:sticky;top:70px;z-index:3;display:inline-block;background:rgba(255,255,255,.95);border:1px solid var(--line);border-radius:999px;padding:.3rem .8rem;font-weight:700;font-size:.85rem;margin:0 0 .8rem}
 .gal-pills{position:sticky;bottom:1rem;z-index:3;display:flex;gap:.5rem}
 .gal-pill{background:#fff;border:1px solid var(--ink);border-radius:999px;padding:.55rem 1rem;font-weight:700;box-shadow:var(--shadow);color:var(--ink)}
-.pdp-info{position:sticky;top:70px}
+.pdp-info{position:sticky;top:70px;align-self:start;max-height:calc(100vh - 90px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:.25rem}
+.nowrap{white-space:nowrap}
+/* Applied briefly when one drawer is closed so another can open: the outgoing
+   drawer disappears instantly instead of sliding across the incoming one. */
+.no-anim{transition:none!important}
 .pdp-wish{position:absolute;top:0;right:0;width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:#fff;font-size:1.3rem;line-height:1;color:var(--muted);padding:0}
 .pdp-wish.active{color:#fff;background:var(--danger);border-color:var(--danger)}
 .colour-thumbs{display:flex;gap:.6rem;overflow-x:auto;padding:.2rem 0 .6rem}
@@ -589,8 +608,14 @@ body.drawer-open{overflow:hidden}
 .bill-details summary{font-weight:800;cursor:pointer;padding:.2rem 0}
 
 @media (max-width:900px){
-  .pdp-v4{grid-template-columns:1fr}
-  .pdp-info{position:static}
+  /* Single column on mobile: dissolve the left wrapper (display:contents) so the
+     buy panel can sit right after the gallery instead of after similar frames. */
+  .pdp-v4{display:flex;flex-direction:column}
+  .pdp-left{display:contents}
+  .pdp-gallery{order:1}
+  .pdp-info{order:2;position:static;max-height:none;overflow:visible;padding-right:0}
+  .pdp-accordions{order:3}
+  .pdp-similar{order:4}
   .cart-page-layout{grid-template-columns:1fr}
   .cart-bill{position:static}
   .shop-toolbar{top:0}

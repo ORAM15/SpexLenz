@@ -187,6 +187,10 @@
     var wished = isWished(p.sku);
     var sel = cardVariant[p.sku] || 0;
     return '<article class="card tilt" data-action="open-product" data-sku="' + p.sku + '" tabindex="0" role="link" aria-label="' + esc(p.name) + '">' +
+      /* NOTE: p.gallery has exactly 1 image per product, so gallery[sel] is only
+         defined for sel 0 and this always shows the same photo. The swatch ring
+         and colour name change, the photo does not — real per-variant photos are
+         needed for a true image swap (see README "Known issue — product photos"). */
       '<div class="card-img-wrap"><img src="' + esc(p.gallery[sel] || p.gallery[0]) + '" alt="' + esc(p.name) + '" loading="lazy">' +
       (off ? '<span class="badge-off">' + off + '% OFF</span>' : '') +
       '<span class="badge-cat">' + esc(p.category) + '</span>' +
@@ -195,7 +199,7 @@
       '<p class="card-meta">' + esc(p.sku) + ' · ' + esc(p.color) + ' · ' + esc(fitLabel(p)) + '</p>' +
       '<div class="price-row"><span class="price">' + fmt(p.price) + '</span>' +
       (p.compareAtPrice ? '<span class="compare">' + fmt(p.compareAtPrice) + '</span><span class="off-label">' + off + '% OFF</span>' : '') + '</div>' +
-      '<div class="gold-price">Gold price: ' + fmt(goldPrice(p)) + ' <span style="font-weight:400;color:var(--muted)">(members save 25%)</span></div>' +
+      '<div class="gold-price">Gold price: ' + fmt(goldPrice(p)) + '<span style="font-weight:400;color:var(--muted);margin-left:.35rem">(members save 25%)</span></div>' +
       '<div class="card-swatches-row">' + swatchesHTML(p) + '</div>' +
       '<div class="card-actions"><button class="btn" data-action="add-cart" data-sku="' + p.sku + '">Add to Cart</button>' +
       '<button class="btn ghost" data-action="tryon-product" data-sku="' + p.sku + '">Try On</button></div>' +
@@ -214,7 +218,7 @@
         swatchesHTML(p) +
         '<div class="price-row"><span class="price">' + fmt(p.price) + '</span>' +
         (p.compareAtPrice ? '<span class="compare">' + fmt(p.compareAtPrice) + '</span>' : '') + '</div>' +
-        '<div class="gold-price">Gold price: ' + fmt(goldPrice(p)) + ' <span style="font-weight:400;color:var(--muted)">(members save 25%)</span></div>' +
+        '<div class="gold-price">Gold price: ' + fmt(goldPrice(p)) + '<span style="font-weight:400;color:var(--muted);margin-left:.35rem">(members save 25%)</span></div>' +
         '<div class="card-actions"><button class="btn" data-action="add-cart" data-sku="' + p.sku + '">Add to Cart</button>' +
         '<button class="btn ghost" data-action="tryon-product" data-sku="' + p.sku + '">Try On</button>' +
         '<button class="btn ghost wish-btn-inline' + (wished ? ' active' : '') + '" data-action="wish" data-sku="' + p.sku + '" aria-label="' + (wished ? 'Remove from wishlist' : 'Save to wishlist') + '" aria-pressed="' + wished + '">♥</button></div></div></article>';
@@ -472,7 +476,7 @@
     if (!body || !shopDraft) return;
     var q = parseQuery(location.hash);
     var catBase = applyShopFilters(q, 'cat');
-    var catCounts = {};
+    var catCounts = { all: catBase.length };
     catBase.forEach(function (p) { catCounts[p.category] = (catCounts[p.category] || 0) + 1; });
     var shapeBase = applyShopFilters(q, 'shape');
     var shapeCounts = { all: shapeBase.length };
@@ -537,6 +541,7 @@
     if (chip) { chip.textContent = n; chip.style.display = n ? '' : 'none'; }
   }
   function openFilterDrawer() {
+    closeAllDrawers();
     shopDraft = draftFromQuery(parseQuery(location.hash));
     renderFilterDrawer();
     var d = document.getElementById('filterDrawer'); if (d) d.classList.add('open');
@@ -701,6 +706,7 @@
   }
   function openLensDrawer() {
     if (!pdp.sku) return;
+    closeAllDrawers();
     pdp.qty = 1;
     lensDrawer.step = 1; lensDrawer.filter = 'bestsellers';
     renderLensDrawer();
@@ -802,10 +808,18 @@
       '<p><strong>Can I try it on first?</strong><br>Yes — use the “Try on” button on the photos, or add it to a <a href="#/services">Try at Home</a> list.</p>' +
       '<p><strong>What if it does not fit?</strong><br>This is a demo storefront, so there is no real returns process yet. The plan is a 7-day return window on unworn frames.</p>';
     return '<section class="wrap"><p><a href="#/shop">← Back to shop</a></p><div class="pdp-v4">' +
-      '<div class="pdp-gallery"><p class="gal-counter" id="galCounter">image 1 of ' + p.gallery.length + '</p>' + gallery +
+      '<div class="pdp-left"><div class="pdp-gallery"><p class="gal-counter" id="galCounter">image 1 of ' + p.gallery.length + '</p>' + gallery +
       '<div class="gal-pills"><button class="gal-pill" data-action="tryon-product" data-sku="' + p.sku + '">Try on</button>' +
       '<button class="gal-pill" data-action="view-360" data-sku="' + p.sku + '">360° View</button></div>' +
       '<p class="demo-note">Product photo from the EyeKart catalog. Real SpexLenz photos to be added later.</p></div>' +
+      '<div class="pdp-accordions">' +
+      pdpAccordion('Delivery &amp; Services', deliveryBody, true) +
+      pdpAccordion('Product Details', detailsBody, false) +
+      pdpAccordion('Rating &amp; Reviews', reviewsBody, false) +
+      pdpAccordion('FAQ', faqBody, false) +
+      '</div>' +
+      '<div class="pdp-similar">' + similarHTML(p) + '</div>' +
+      '</div>' +
       '<div class="pdp-info">' +
       '<button class="pdp-wish' + (wished ? ' active' : '') + '" data-action="wish" data-sku="' + p.sku + '" aria-label="' + (wished ? 'Remove from wishlist' : 'Save to wishlist') + '" aria-pressed="' + wished + '">♥</button>' +
       '<p class="card-meta">' + esc(p.category) + ' · ' + esc(p.collection) + ' · ' + esc(p.sku) + '</p><h1>' + esc(p.name) + '</h1>' +
@@ -817,6 +831,10 @@
       '<p class="demo-note">' + (isGold() ? 'You are a Gold member — your member price is shown above.' : 'Save 25% with Gold on this frame. <a href="#/gold">Join Gold — KSh 500/year</a>') + '</p>' +
       stockHtml + '<p>Expected delivery: <strong>' + deliveryDate() + '</strong> (Nairobi)</p>' +
       '<h3>Colour: ' + esc(v.name) + '</h3><div class="colour-thumbs">' + p.variants.map(function (vv, i) {
+        /* Every colour thumb shows the same catalog photo: there are no
+           per-variant photos in the data (1 gallery image per product). The
+           selected colour name, ring and cart line all update; the photo cannot
+           swap until real per-variant SpexLenz photos exist. */
         return '<button class="colour-thumb' + (i === pdp.variant ? ' selected' : '') + '" data-action="variant" data-i="' + i + '" aria-label="' + esc(vv.name) + '"><img src="' + esc(p.gallery[0]) + '" alt="' + esc(vv.name) + '"><small>' + esc(vv.name) + '</small></button>';
       }).join('') + '</div>' +
       '<h3>Frame size <a href="#/size-guide" class="size-guide-link">Size guide →</a></h3>' +
@@ -824,17 +842,10 @@
         return '<button class="size-pill' + (b === band ? ' active' : '') + '" data-action="size-pill" data-size="' + b + '" title="' + esc(sizeBandLabel(b)) + '">' + b + '</button>';
       }).join('') + '</div>' +
       '<p class="card-meta">This frame is size ' + sizeBandLabel(band) + ' (' + p.lensWidth + ' mm lens). Tap another size to shop frames in that size.</p>' +
-      '<div class="benefits-strip"><span>⌂ Store pickup — free in Nairobi</span><span>↩ 7-day return window</span><span>✓ 1-year warranty</span></div>' +
+      '<div class="benefits-strip"><span>⌂ Store pickup — free <span class="nowrap">in Nairobi</span></span><span>↩ 7-day return window</span><span>✓ 1-year warranty</span></div>' +
       '<button class="btn black block" data-action="lens-open">Select Lenses</button>' +
       '<p style="margin-top:.6rem"><button class="link-btn" data-action="try-home" data-sku="' + p.sku + '">🏠 Try at Home — add to trial list</button></p>' +
       '</div></div>' +
-      '<div class="pdp-accordions">' +
-      pdpAccordion('Delivery &amp; Services', deliveryBody, true) +
-      pdpAccordion('Product Details', detailsBody, false) +
-      pdpAccordion('Rating &amp; Reviews', reviewsBody, false) +
-      pdpAccordion('FAQ', faqBody, false) +
-      '</div>' +
-      similarHTML(p) +
       '</section>';
   }
   function viewCart() {
@@ -1232,8 +1243,17 @@
       '<p class="demo-note">Demo checkout: no payment is taken, no order is placed. This just shows the confirmation.</p>' +
       '';
   }
-  function openCart() { renderCart(); document.getElementById('cartDrawer').classList.add('open'); document.getElementById('drawerOverlay').classList.add('open'); }
+  function openCart() { closeAllDrawers(); renderCart(); document.getElementById('cartDrawer').classList.add('open'); document.getElementById('drawerOverlay').classList.add('open'); }
   function closeCart() { document.getElementById('cartDrawer').classList.remove('open'); document.getElementById('drawerOverlay').classList.remove('open'); }
+  /* Drawers are mutually exclusive: opening one closes any other drawer
+     instantly (no slide) so the outgoing drawer can never sit open behind
+     the incoming one. Used by openCart / openLensDrawer / openFilterDrawer. */
+  function closeDrawerInstant(el) { if (!el) return; el.classList.add('no-anim'); el.classList.remove('open'); void el.offsetWidth; el.classList.remove('no-anim'); }
+  function closeAllDrawers() {
+    ['cartDrawer', 'lensDrawer', 'filterDrawer'].forEach(function (id) { var d = document.getElementById(id); if (d && d.classList.contains('open')) closeDrawerInstant(d); });
+    ['drawerOverlay', 'lensOverlay', 'filterOverlay'].forEach(function (id) { var o = document.getElementById(id); if (o) o.classList.remove('open'); });
+    document.body.classList.remove('drawer-open');
+  }
 
   /* ---------- tilt (pointer parallax) ---------- */
   function bindTilt() {
@@ -1422,7 +1442,7 @@
     if (!t) return;
     var a = t.getAttribute('data-action'), sku = t.getAttribute('data-sku');
     if (a === 'open-product') { location.hash = '#/product/' + sku; }
-    else if (a === 'add-cart') { e.stopPropagation(); addToCart(sku, {}); }
+    else if (a === 'add-cart') { e.stopPropagation(); addToCart(sku, { variant: cardVariant[sku] || 0 }); }
     else if (a === 'tryon-product') { e.stopPropagation(); location.hash = '#/tryon?sku=' + sku; }
     else if (a === 'filter-shape') { location.hash = shopUrl({ cat: 'all', shape: t.getAttribute('data-shape') }); }
     else if (a === 'variant') { pdp.variant = Number(t.getAttribute('data-i')); render(); }
@@ -1458,6 +1478,9 @@
         var nm = wrap.querySelector('.card-variant-name');
         var pv = bySku(sku);
         if (nm && pv) nm.textContent = pv.variants[cardVariant[sku]].name;
+        /* No per-variant photos exist (each product has exactly 1 gallery image),
+           so the photo stays the same — only the ring and the colour name change.
+           See README "Known issue — product photos". */
         var cimg = wrap.querySelector('.card-img-wrap img, .list-img img');
         if (cimg && pv && pv.gallery[cardVariant[sku]]) cimg.src = pv.gallery[cardVariant[sku]];
       }
@@ -1539,8 +1562,14 @@
       location.hash = shopUrl(aq);
     }
     else if (a === 'reset-filters') {
+      /* Reset clears the APPLIED filters immediately — grid, URL and count chip —
+         not just the draft inside the drawer. Sort and search text are kept. */
       shopDraft = { cat: 'all', shape: 'all', gender: 'all', type: [], material: [], color: [], size: [], maxPrice: PRICE_MAX };
-      renderFilterDrawer();
+      var rq = parseQuery(location.hash);
+      ['cat', 'shape', 'gender', 'type', 'material', 'color', 'size', 'maxPrice'].forEach(function (k) { delete rq[k]; });
+      closeFilterDrawer();
+      var newHash = shopUrl(rq);
+      if (newHash === location.hash) render(); else location.hash = newHash;
     }
     else if (a === 'sort-toggle') {
       var sm2 = document.getElementById('sortMenu');

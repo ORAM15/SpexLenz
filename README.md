@@ -61,6 +61,18 @@ Other features: cart drawer (add / remove / quantity, Gold totals, demo checkout
 
 **Vercel** (alternative): import the same repo, no build command, output directory `.` (root). It deploys as a static site.
 
+## Latest update — v4 QA fixes (1 Dec 2026)
+
+A real-browser QA pass on the v4 live site found 7 code issues; all fixed, none committed yet:
+
+1. **Sticky product column** — the buy panel scrolled off because the accordions sat outside the product grid, so the sticky column's grid row ended at its own height. The grid now has a tall left column (gallery + accordions + similar frames) and the info column is sticky inside that row, with its own internal scroll if it is taller than the viewport. On mobile the buy panel still sits right after the gallery.
+2. **Lens drawer overlap** — drawers are now mutually exclusive: opening the cart, lens or filter drawer instantly closes any other open drawer, so "Frame Only" no longer leaves the lens drawer open behind the cart.
+3. **Clipped headings** — `scroll-margin-top` (100px) on anchored elements, so headings no longer land under the sticky header after scroll-to.
+4. **Filter Reset** — Reset now clears the applied filters immediately (grid, URL, count chip), not just the draft in the drawer. Sort and search text are kept.
+5. **"All frames 0"** — the Category facet's "All frames" row now shows the true total (13) instead of 0, and no longer disappears when another category is picked.
+6. **Cosmetics** — guaranteed space in "Gold price: KSh 8,400 (members save 25%)"; "Store pickup — free in Nairobi" no longer strands "Nairobi" alone on a line; the cart drawer's subtotal now follows the last item instead of sitting under a large empty gap; the shape scroller's native scrollbar is hidden (scroll still works).
+7. **Swatches** — adding to cart from a shop card now uses the colour picked on that card (previously it always used the first variant). Colour names update everywhere (card label, product page, cart line); the photo does not swap, because there are no per-variant photos — see "Known issue — product photos" above.
+
 ## Latest update — v3 (1 Dec 2026)
 
 The Lenskart gaps are filled: 3-step lens configurator on product pages (power type → lenses → power, with the power choice stored on the cart line), frame-size S/M/L/XL filter + size display, full-screen search overlay with live suggestions and recent searches, Buying Guide page, Services page (Try at Home up to 4 frames + Home Eye Test), shop-by-material tiles on the home page, home FAQ accordion, live-camera try-on with photo fallback, and a stores page with live open/closed status. Full detail in `docs/lenskart-teardown-2026-12-01.md`.
@@ -81,6 +93,20 @@ The Lens2Cart gaps are filled: sticky product bottom bar, colour swatches on sho
 - **Try at Home + Home Eye Test** — demo services. Trial requests are saved in the visitor's browser only; no frames are sent and no tester visits. No fee is charged in this demo.
 - **Product photos** — the EyeKart catalog gallery URLs, reused as-is. Real SpexLenz photos to be added later.
 - **Kids category** — the 13-frame catalog has no kids frames, so the Kids page shows an honest empty state for now.
+
+## Known issue — product photos (found by real-browser QA, 1 Dec 2026)
+
+**This cannot be fixed in code.** The gallery images come from the EyeKart catalog data (`data.js`, one photo per product) and several of them are screenshots of the EyeKart website itself, not clean product photos. Until Oram supplies real SpexLenz photos, the site labels photos as EyeKart catalog photos wherever they appear — no AI replacement photos were generated and no other images were hotlinked.
+
+Affected uses seen in the QA:
+
+- **Home hero, slides 2–3** — screenshots of the EyeKart site, with baked-in EyeKart UI and text.
+- **Category images for Sunglasses and Gold** — EyeKart screenshots, not product photos.
+- **Try at Home photo edges** — EyeKart UI visible at the edges of the photo.
+- **Product cards** — Safari Aviator (EK-915), Gigiri (EK-505), Muthaiga (EK-308), Upper Hill (EK-007), Grand Rift (EK-001) and Naivasha (EK-522) show EyeKart screenshots, including `$` prices and camera EXIF text baked into the image.
+- **Trending "Kibera" card (EK-902)** — the photo is mostly a marble surface; the glasses are barely visible or not visible at all.
+
+Related limitation: every product has **exactly 1 gallery image** in the data, while most products have 2–4 colour variants. So tapping a colour swatch updates the colour name, the selection ring and the cart line — but the photo cannot change, because there is no photo of that colour. A true per-variant image swap needs real per-variant SpexLenz photos from Oram.
 
 ## What Oram needs to decide next
 
