@@ -17,11 +17,11 @@
   function sizeBand(p) { var w = p.lensWidth; if (w < 50) return 'S'; if (w <= 51) return 'M'; if (w <= 53) return 'L'; return 'XL'; }
   function sizeBandLabel(b) { return { S: 'S · Small', M: 'M · Medium', L: 'L · Large', XL: 'XL · Extra large' }[b] || b; }
   /* Lens configurator: power types shown on product pages (step 1). */
+  /* Lens drawer step 1: 4 cards — Progressive and Bifocals are one combined choice. */
   var POWER_TYPES = [
     { key: 'power', label: 'With Power', sub: 'Single-vision lenses made to your prescription' },
-    { key: 'zeropower', label: 'Zero Power', sub: 'Plain lenses with a blue-cut screen filter — no prescription needed' },
-    { key: 'progressive', label: 'Progressive', sub: 'Distance and reading in one lens, no visible line' },
-    { key: 'bifocal', label: 'Bifocal', sub: 'Two strengths in one lens — distance on top, reading below' },
+    { key: 'zeropower', label: 'Zero Power (screen)', sub: 'Plain lenses with a blue-cut screen filter — no prescription needed' },
+    { key: 'progressive', label: 'Progressive / Bifocals', sub: 'Distance and reading in one lens — progressive, or bifocal with a visible line' },
     { key: 'frame', label: 'Frame Only', sub: 'Just the frame — add lenses later' }
   ];
   function powerTypeLabel(k) { var t = POWER_TYPES.filter(function (x) { return x.key === k; })[0]; return t ? t.label : k; }
@@ -43,6 +43,7 @@
   }
   function powerSummary() {
     if (pdp.powerType === 'frame') return 'Frame Only — no lenses';
+    if (pdp.powerType === 'zeropower') return 'Zero Power · No prescription needed';
     var base = powerTypeLabel(pdp.powerType);
     if (pdp.powerChoice === 'later') return base + ' · Power to be submitted (within 15 days)';
     if (pdp.powerChoice === 'upload') return base + ' · Prescription uploaded' + (pdp.rxFileName ? ' (' + pdp.rxFileName + ')' : '');
@@ -54,14 +55,15 @@
   }
   function lensLabel(c) { return (c || '').replace(/_/g, ' ').replace(/\b\w/g, function (m) { return m.toUpperCase(); }); }
   function deliveryDate() { var d = new Date(); d.setDate(d.getDate() + 3); return d.toLocaleDateString('en-KE', { weekday: 'short', day: 'numeric', month: 'short' }); }
-  function toast(msg) { var t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('show'); }, 2600); }
+  function toast(msg, kind) { var t = document.getElementById('toast'); t.textContent = msg; t.className = 'toast show' + (kind === 'info' ? ' info' : ''); clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('show'); }, 2600); }
 
+  /* Demo lens packages (v3 prices kept). tags drive the step-2 filter pills. */
   var LENS_PACKAGES = [
-    { name: 'Standard clear lenses', price: 1200, note: 'Everyday single-vision clarity' },
-    { name: 'Anti-glare coating', price: 2000, note: 'Less reflection, clearer night vision' },
-    { name: 'Blue-light filter', price: 2500, note: 'Easier on the eyes during screen time' },
-    { name: 'Photochromic lenses', price: 3500, note: 'Darken outdoors, clear indoors' },
-    { name: 'Polarized sun lenses', price: 4500, note: 'Cuts glare for bright days' }
+    { name: 'Standard clear lenses', price: 1200, note: 'Everyday single-vision clarity', tags: ['bestsellers', 'high'], features: ['Single-vision clarity', 'Scratch-resistant coating', 'UV protection'] },
+    { name: 'Anti-glare coating', price: 2000, note: 'Less reflection, clearer night vision', tags: ['bestsellers', 'work', 'high'], features: ['Less reflection, clearer night vision', 'Easier on screens', 'Scratch-resistant coating'] },
+    { name: 'Blue-light filter', price: 2500, note: 'Easier on the eyes during screen time', tags: ['work', 'high'], features: ['Filters blue light from screens', 'Easier on the eyes during screen time', 'Anti-glare coating included'] },
+    { name: 'Photochromic lenses', price: 3500, note: 'Darken outdoors, clear indoors', tags: ['coloured'], features: ['Darken outdoors, clear indoors', 'UV protection', 'Single-vision clarity'] },
+    { name: 'Polarized sun lenses', price: 4500, note: 'Cuts glare for bright days', tags: ['coloured'], features: ['Cuts glare for bright days', 'UV protection', 'Great for driving'] }
   ];
   var SLOTS = ['09:00', '10:30', '12:00', '14:00', '15:30', '17:00'];
   var SHAPE_TILES = [
@@ -94,9 +96,9 @@
   function saveWish(w) { localStorage.setItem('spexlenz-wishlist', JSON.stringify(w)); updateWishCount(); }
   function isWished(sku) { return loadWish().indexOf(sku) !== -1; }
   function toggleWish(sku) {
+    /* Instant toggle, no toast (v4). */
     var w = loadWish(); var i = w.indexOf(sku);
-    if (i === -1) { w.push(sku); toast('Saved to your wishlist'); }
-    else { w.splice(i, 1); toast('Removed from your wishlist'); }
+    if (i === -1) w.push(sku); else w.splice(i, 1);
     saveWish(w);
   }
   function updateWishCount() { var el = document.getElementById('wishCount'); if (el) el.textContent = loadWish().length; }
@@ -182,20 +184,19 @@
   }
   function cardHTML(p) {
     var off = offPct(p);
-    var chips = '<span>' + esc(p.shape) + '</span><span>' + esc(p.dimensions) + '</span><span>' + esc(p.material.split(' ')[0]) + '</span>';
     var wished = isWished(p.sku);
+    var sel = cardVariant[p.sku] || 0;
     return '<article class="card tilt" data-action="open-product" data-sku="' + p.sku + '" tabindex="0" role="link" aria-label="' + esc(p.name) + '">' +
-      '<div class="card-img-wrap"><img src="' + esc(p.gallery[0]) + '" alt="' + esc(p.name) + '" loading="lazy">' +
+      '<div class="card-img-wrap"><img src="' + esc(p.gallery[sel] || p.gallery[0]) + '" alt="' + esc(p.name) + '" loading="lazy">' +
       (off ? '<span class="badge-off">' + off + '% OFF</span>' : '') +
       '<span class="badge-cat">' + esc(p.category) + '</span>' +
-      '<button class="wish-btn' + (wished ? ' active' : '') + '" data-action="wish" data-sku="' + p.sku + '" aria-label="' + (wished ? 'Remove from wishlist' : 'Save to wishlist') + '" aria-pressed="' + wished + '">♥</button></div>' +
+      '<button class="wish-strip' + (wished ? ' active' : '') + '" data-action="wish" data-sku="' + p.sku + '" aria-label="' + (wished ? 'Remove from wishlist' : 'Save to wishlist') + '" aria-pressed="' + wished + '"><span class="wish-strip-heart">♥</span> ' + (wished ? 'Saved' : 'Save to wishlist') + '</button></div>' +
       '<div class="card-body"><h3>' + esc(p.name) + '</h3>' +
       '<p class="card-meta">' + esc(p.sku) + ' · ' + esc(p.color) + ' · ' + esc(fitLabel(p)) + '</p>' +
-      swatchesHTML(p) +
       '<div class="price-row"><span class="price">' + fmt(p.price) + '</span>' +
-      (p.compareAtPrice ? '<span class="compare">' + fmt(p.compareAtPrice) + '</span>' : '') + '</div>' +
+      (p.compareAtPrice ? '<span class="compare">' + fmt(p.compareAtPrice) + '</span><span class="off-label">' + off + '% OFF</span>' : '') + '</div>' +
       '<div class="gold-price">Gold price: ' + fmt(goldPrice(p)) + ' <span style="font-weight:400;color:var(--muted)">(members save 25%)</span></div>' +
-      '<div class="spec-chips">' + chips + '</div>' +
+      '<div class="card-swatches-row">' + swatchesHTML(p) + '</div>' +
       '<div class="card-actions"><button class="btn" data-action="add-cart" data-sku="' + p.sku + '">Add to Cart</button>' +
       '<button class="btn ghost" data-action="tryon-product" data-sku="' + p.sku + '">Try On</button></div>' +
       '<p style="margin:.55rem 0 0"><button class="link-btn" data-action="try-home" data-sku="' + p.sku + '">🏠 Try at home — add to trial list</button></p>' +
@@ -247,47 +248,130 @@
       return '<a class="shape-tile" href="#/shop?material=' + encodeURIComponent(m.key) + '"><span class="shape-glyph">◈</span><strong>' + m.label + '</strong><small>' + m.note + ' · ' + m.n + ' frame' + (m.n === 1 ? '' : 's') + '</small></a>';
     }).join('') + '</div>';
   }
-  function marqueeHTML() {
-    var items = ['FREE EYE TEST AT OUR NAIROBI STORE', 'FREE EYEWEAR REPAIR SERVICE', 'GOLD MEMBERSHIP — SAVE 25%', 'EYEGLASSES • SUNGLASSES • SCREEN GLASSES • KIDS', 'QUALITY FRAMES • CLEAR VISION • BETTER STYLE'];
-    var half = items.map(function (s) { return '<span>✦ ' + s + '</span>'; }).join('');
-    return half + half;
+  /* ---------- home v4: hero carousel, category tabs, shape scroller ---------- */
+  var heroIdx = 0;
+  var heroPaused = false;
+  var homeTab = 'eyeglasses';
+  var helpPending = false;
+  /* Simple line drawings of frame shapes (stroke only, no photos). */
+  function shapeSvg(key) {
+    var inner = {
+      'round': '<circle cx="32" cy="32" r="20" />',
+      'square': '<rect x="12" y="14" width="40" height="36" rx="3" />',
+      'rectangle': '<rect x="8" y="18" width="48" height="28" rx="3" />',
+      'cat-eye': '<path d="M10 38 Q14 16 30 20 Q34 22 38 20 Q54 16 54 38 Q50 48 34 46 Q30 45 26 46 Q14 48 10 38 Z" />',
+      'aviator': '<path d="M12 24 Q32 14 52 24 Q52 44 40 50 Q32 52 24 50 Q12 44 12 24 Z" />',
+      'wayfarer': '<path d="M12 20 L52 20 L48 48 L16 48 Z" />',
+      'octagonal': '<polygon points="24,12 40,12 52,24 52,40 40,52 24,52 12,40 12,24" />',
+      'browline': '<path d="M12 22 L52 22 M14 22 Q14 46 32 46 Q50 46 50 22" />',
+      'rimless': '<circle cx="20" cy="32" r="12" /><circle cx="44" cy="32" r="12" /><path d="M32 32 L32 32" />',
+      'semi-rimless': '<path d="M10 20 Q20 12 32 14 Q44 12 54 20 M14 20 Q14 46 32 46 Q50 46 50 20" />'
+    }[key] || '<circle cx="32" cy="32" r="20" />';
+    return '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + '</svg>';
   }
-
-  /* ---------- views ---------- */
+  var HERO_SLIDES = [
+    { sku: 'EK-902', kicker: 'Eyeglasses · Titanium', title: 'Frames that feel like you.', text: 'A feather-light titanium round frame that disappears on your face and goes with everything.', cta: [['Shop All Frames', '#/shop', ''], ['Find My Frames', '#/finder', 'ghost']] },
+    { sku: 'EK-915', kicker: 'Sunglasses · Polarized-ready', title: 'Sun-ready, glare-free.', text: 'A clean wire aviator built for bright days — light on the nose, strong on style.', cta: [['Shop Sunglasses', '#/shop?cat=sunglasses', ''], ['Try It On', '#/tryon?sku=EK-915', 'ghost']] },
+    { sku: 'EK-001', kicker: 'Bespoke · Small batch', title: 'Our most special frame.', text: 'A hand-finished horn frame with gold joints — made in small numbers, made to be noticed.', cta: [['View This Frame', '#/product/EK-001', ''], ['Shop All Frames', '#/shop', 'ghost']] }
+  ];
+  function heroHTML() {
+    var slides = HERO_SLIDES.map(function (s, i) {
+      var p = bySku(s.sku);
+      return '<div class="hero-slide' + (i === heroIdx ? ' active' : '') + '" aria-hidden="' + (i !== heroIdx) + '">' +
+        '<img src="' + esc(p.gallery[0]) + '" alt="' + esc(p.name) + '">' +
+        '<div class="hero-slide-content"><div class="wrap"><p class="hero-kicker">' + esc(s.kicker) + '</p>' +
+        '<h1>' + esc(s.title) + '</h1><p>' + esc(s.text) + '</p>' +
+        '<div class="hero-cta">' + s.cta.map(function (c) { return '<a class="btn' + (c[2] ? ' ' + c[2] : '') + '" href="' + c[1] + '">' + c[0] + '</a>'; }).join('') + '</div></div></div></div>';
+    }).join('');
+    return '<section class="hero-carousel' + (heroPaused ? ' kb-paused' : '') + '" id="heroCarousel" aria-label="Featured frames — photo slides">' + slides +
+      '<button class="hero-pause" data-action="hero-pause" aria-pressed="' + heroPaused + '">' + (heroPaused ? '▶ Play' : '❚❚ Pause') + '</button>' +
+      '<p class="hero-counter">slide ' + (heroIdx + 1) + ' of ' + HERO_SLIDES.length + ' · photo slides</p>' +
+      '<div class="hero-controls"><button data-action="hero-prev" aria-label="Previous slide">←</button><button data-action="hero-next" aria-label="Next slide">→</button></div></section>';
+  }
+  /* Category tabs: one large image + intro left, 3 tiles right. Tab switch is instant. */
+  function homeTabContent(tab) {
+    var tabs = {
+      eyeglasses: {
+        img: 'EK-902', title: 'Eyeglasses for every day', intro: 'Light, comfortable frames for reading, work and everything in between — in titanium, acetate and more.',
+        tiles: ['EK-804', 'EK-612', 'EK-007'].map(function (sku) { var p = bySku(sku); return '<a class="cat-tile" href="#/product/' + p.sku + '"><img src="' + esc(p.gallery[0]) + '" alt="' + esc(p.name) + '"><span><strong>' + esc(p.name) + '</strong><small>' + fmt(p.price) + ' · Gold ' + fmt(goldPrice(p)) + '</small></span></a>'; }).join('')
+      },
+      sunglasses: {
+        img: 'EK-915', title: 'Sunglasses for bright days', intro: 'Polarized-ready sun frames that cut glare — for driving, the beach, and long afternoons outside.',
+        tiles: ['EK-915', 'EK-522'].map(function (sku) { var p = bySku(sku); return '<a class="cat-tile" href="#/product/' + p.sku + '"><img src="' + esc(p.gallery[0]) + '" alt="' + esc(p.name) + '"><span><strong>' + esc(p.name) + '</strong><small>' + fmt(p.price) + ' · Gold ' + fmt(goldPrice(p)) + '</small></span></a>'; }).join('') +
+          '<a class="cat-tile cat-tile-link" href="#/shop?cat=sunglasses"><span><strong>Browse all sunglasses →</strong><small>Every sun frame in the collection</small></span></a>'
+      },
+      tryhome: {
+        img: 'EK-308', title: 'Try frames at home first', intro: 'Pick up to 4 frames, try them on at home for a few days, and keep only the ones you love. No payment, no account.',
+        tiles: '<a class="cat-tile cat-tile-link" href="#/services"><span><strong>How Try at Home works →</strong><small>Pick, request, try, decide</small></span></a>' +
+          '<a class="cat-tile cat-tile-link" href="#/shop"><span><strong>Pick your 4 frames →</strong><small>Tap “Try at home” on any frame</small></span></a>' +
+          '<a class="cat-tile cat-tile-link" href="#/services"><span><strong>Request a trial →</strong><small>Name, phone and a date — that is all</small></span></a>'
+      },
+      gold: {
+        img: 'EK-001', title: 'Gold pays for itself', intro: 'Members pay 25% less on every regular-priced frame. One membership — KSh 500 a year — for 12 months of member prices.',
+        tiles: '<a class="cat-tile cat-tile-link" href="#/gold"><span><strong>Join Gold — KSh 500/year →</strong><small>Demo join, no payment taken</small></span></a>' +
+          '<a class="cat-tile cat-tile-link" href="#/shop"><span><strong>See member prices →</strong><small>The Gold price sits under every frame</small></span></a>' +
+          '<a class="cat-tile cat-tile-link" href="#/gold"><span><strong>Gold FAQs →</strong><small>What it covers, how long it lasts</small></span></a>'
+      }
+    };
+    var t = tabs[tab] || tabs.eyeglasses;
+    var img = bySku(t.img);
+    return '<div class="cat-tab-body"><div class="cat-tab-img"><img src="' + esc(img.gallery[0]) + '" alt="' + esc(img.name) + '"></div>' +
+      '<div><h3>' + esc(t.title) + '</h3><p class="section-sub">' + esc(t.intro) + '</p><div class="cat-tab-tiles">' + t.tiles + '</div></div></div>';
+  }
+  function shapeScrollerHTML() {
+    var keys = Object.keys(SHAPE_MAP);
+    return '<div class="shape-scroller-wrap"><button class="scroller-arrow" id="shapePrev" data-action="shape-scroll" data-dir="-1" aria-label="Scroll shapes left">←</button>' +
+      '<div class="shape-scroller" id="shapeScroller">' + keys.map(function (k) {
+        var n = PRODUCTS.filter(function (p) { return SHAPE_MAP[k].indexOf(p.shape) !== -1; }).length;
+        var label = k.charAt(0).toUpperCase() + k.slice(1);
+        return '<a class="shape-tile shape-tile-line" href="#/shop?shape=' + encodeURIComponent(k) + '"><span class="shape-glyph">' + shapeSvg(k) + '</span><strong>' + esc(label) + '</strong><small>' + n + ' frame' + (n === 1 ? '' : 's') + '</small></a>';
+      }).join('') + '</div>' +
+      '<button class="scroller-arrow" id="shapeNext" data-action="shape-scroll" data-dir="1" aria-label="Scroll shapes right">→</button></div>';
+  }
   function viewHome() {
-    var featured = ['EK-902', 'EK-612', 'EK-915', 'EK-001'].map(bySku).filter(Boolean);
-    return '<section class="hero"><div class="wrap">' +
-      '<h1>Frames that feel like you.</h1>' +
-      '<p>Explore shapes, colours and designs that fit your face and your day — then try them on from home before you decide.</p>' +
-      '<div class="hero-cta"><a class="btn" href="#/shop">Shop All Frames</a><a class="btn ghost" href="#/tryon">Try Frames Online</a><a class="btn ghost" href="#/finder">Find My Frames</a></div>' +
+    var featured = ['EK-902', 'EK-612', 'EK-915'].map(bySku).filter(Boolean);
+    var tabBtn = function (key, label) { return '<button class="home-tab' + (homeTab === key ? ' active' : '') + '" data-action="home-tab" data-tab="' + key + '" role="tab" aria-selected="' + (homeTab === key) + '">' + label + '</button>'; };
+    return heroHTML() +
+      '<section class="wrap"><h2 class="section-title">Find your kind of frame</h2>' +
+      '<div class="home-tabs" role="tablist" aria-label="Categories">' + tabBtn('eyeglasses', 'Eyeglasses') + tabBtn('sunglasses', 'Sunglasses') + tabBtn('tryhome', 'Try at Home') + tabBtn('gold', 'Gold') + '</div>' +
+      '<div id="catTabBody">' + homeTabContent(homeTab) + '</div></section>' +
+      '<section class="wrap"><h2 class="section-title">Trending now</h2><p class="section-sub">The frames people keep coming back to.</p>' +
+      '<div class="trending-grid">' +
+      '<a class="trending-tile trending-main" href="#/product/' + featured[0].sku + '"><img src="' + esc(featured[0].gallery[0]) + '" alt="' + esc(featured[0].name) + '"><span class="trending-cap"><strong>' + esc(featured[0].name) + '</strong><small>' + fmt(featured[0].price) + ' · Gold ' + fmt(goldPrice(featured[0])) + '</small></span></a>' +
+      '<a class="trending-tile" href="#/product/' + featured[1].sku + '"><img src="' + esc(featured[1].gallery[0]) + '" alt="' + esc(featured[1].name) + '"><span class="trending-cap"><strong>' + esc(featured[1].name) + '</strong><small>' + fmt(featured[1].price) + '</small></span></a>' +
+      '<a class="trending-tile" href="#/product/' + featured[2].sku + '"><img src="' + esc(featured[2].gallery[0]) + '" alt="' + esc(featured[2].name) + '"><span class="trending-cap"><strong>' + esc(featured[2].name) + '</strong><small>' + fmt(featured[2].price) + '</small></span></a>' +
       '</div></section>' +
-      '<section class="wrap"><h2 class="section-title">Shop by shape</h2><p class="section-sub">Pick a shape you love and we will show you every frame in it.</p>' + shapeTilesHTML(null) + '</section>' +
-      '<section class="wrap"><h2 class="section-title">Featured frames</h2><p class="section-sub">A few favourites from the collection — honest prices, member prices beside them.</p>' + gridHTML(featured) + '</section>' +
-      '<section class="wrap"><h2 class="section-title">Shop by material</h2><p class="section-sub">The feel of a frame comes from what it is made of — pick a material and see every frame in it.</p>' + materialTilesHTML() + '</section>' +
-      '<section class="wrap"><h2 class="section-title">Services that come to you</h2><p class="section-sub">Not sure about a frame? Try it at home first — or get your eyes tested at home.</p>' +
-      '<div class="store-grid"><div class="info-card"><h3>🏠 Try at Home <span class="demo-tag">DEMO</span></h3><p>Pick up to 4 frames and try them on at home before you buy. No payment, no account — just pick your frames and request a trial.</p><p><a class="btn" href="#/services">How Try at Home works →</a></p></div>' +
-      '<div class="info-card"><h3>👁 Home Eye Test <span class="demo-tag">DEMO</span></h3><p>A simple eye test at your home, in a well-lit room — for adults who would rather not travel to the store.</p><p><a class="btn ghost" href="#/services">About Home Eye Test →</a></p></div></div></section>' +
-      '<section class="wrap"><div class="tryon-banner"><div><h2>See it. Try it.</h2>' +
-      '<p>Upload one photo of yourself, then swipe through the whole collection with the frames on your face. No app, no account — it stays in your browser.</p>' +
-      '<div class="tryon-steps"><div><strong>1.</strong> Upload a photo</div><div><strong>2.</strong> Pick a frame</div><div><strong>3.</strong> Move &amp; resize it</div></div></div>' +
-      '<div><a class="btn" href="#/tryon">Open Virtual Try-On →</a></div></div></section>' +
-      '<section class="wrap"><h2 class="section-title">What customers say <span class="demo-tag">DEMO REVIEWS</span></h2>' +
-      '<p class="section-sub">These are sample reviews written for this demo — real customer reviews will replace them.</p>' +
-      '<div class="review-grid">' + DEMO_REVIEWS.map(function (r) {
-        return '<div class="review"><div class="stars">' + '★'.repeat(r.stars) + '☆'.repeat(5 - r.stars) + '</div><p>“' + esc(r.text) + '”</p><footer>' + esc(r.name) + ' · <span class="demo-tag">DEMO</span></footer></div>';
-      }).join('') + '</div></section>' +
-      '<section class="wrap"><div class="gold-banner"><div><h2 class="section-title">SpexLenz Gold</h2><p>Member prices on every frame, priority service and free shipping on eligible orders — KSh 500 for 12 months.</p></div><a class="btn gold" href="#/gold">Discover Gold →</a></div></section>' +
+      '<section class="wrap"><h2 class="section-title">Shop by shape</h2><p class="section-sub">Pick a shape you love and we will show you every frame in it.</p>' + shapeScrollerHTML() + '</section>' +
+      '<section class="wrap"><h2 class="section-title">Made of good stuff</h2>' +
+      '<div class="material-stories"><div class="material-list">' +
+      '<a href="#/shop?material=Titanium"><strong>Titanium</strong><span>Feather-light and strong — barely-there on the nose.</span></a>' +
+      '<a href="#/shop?material=Acetate"><strong>Acetate</strong><span>Warm colours and a classic feel, polished by hand.</span></a>' +
+      '<a href="#/shop?material=TR90"><strong>TR90</strong><span>Flexible, light and hard to break — built for active days.</span></a>' +
+      '</div><div class="material-img"><img src="' + esc(bySku('EK-902').gallery[0]) + '" alt="Kibera Minimalist Titanium frame"><a class="btn" href="#/shop?material=Titanium">Shop titanium frames →</a></div></div></section>' +
+      '<section class="wrap"><h2 class="section-title">Collections</h2><p class="section-sub">Small groups of frames that belong together — pick a collection and browse it.</p>' +
+      '<div class="collection-grid">' +
+      '<a class="collection-tile" href="#/shop?q=' + encodeURIComponent('The Nairobi Precision Series') + '"><img src="' + esc(bySku('EK-902').gallery[0]) + '" alt="The Nairobi Precision Series"><span><strong>The Nairobi Precision Series</strong><small>Sharp lines, titanium builds</small></span></a>' +
+      '<a class="collection-tile" href="#/shop?q=' + encodeURIComponent('Savannah Air') + '"><img src="' + esc(bySku('EK-915').gallery[0]) + '" alt="Savannah Air"><span><strong>Savannah Air</strong><small>Light sun frames for bright days</small></span></a>' +
+      '<a class="collection-tile" href="#/shop?q=' + encodeURIComponent('Equatorial Sun Rx') + '"><img src="' + esc(bySku('EK-522').gallery[0]) + '" alt="Equatorial Sun Rx"><span><strong>Equatorial Sun Rx</strong><small>Prescription-ready sun frames</small></span></a>' +
+      '</div></section>' +
+      '<section class="wrap"><div class="services-block"><div class="services-img"><img src="' + esc(bySku('EK-612').gallery[0]) + '" alt="The Lavington Winged Cat-Eye frame"></div>' +
+      '<div><h2 class="section-title">Store services</h2><p class="section-sub">More than a shop — help with your eyes, your fit and your frames.</p>' +
+      '<div class="services-links">' +
+      '<a href="#/book">Free eye test →</a>' +
+      '<a href="#/services">Try at Home →</a>' +
+      '<a href="#/stores">Free repair check →</a>' +
+      '<a href="#/book">Book an appointment →</a>' +
+      '</div></div></div></section>' +
       '<section class="wrap"><div class="member-strip"><div><h2>Member offers</h2><p>Gold members save <strong>25% on every regular-priced frame</strong> — the Gold price sits right under the normal price on every product, so you always see what you would pay. One membership, <strong>KSh 500 a year</strong>, for 12 months of member prices, priority service and free shipping on eligible orders.</p><p class="demo-note">Demo offer: joining Gold is a demo toggle here — no payment is taken. There are no other discounts or coupons in this store yet.</p></div><a class="btn gold" href="#/gold">Join Gold — KSh 500/year →</a></div></section>' +
-      '<section class="wrap"><h2 class="section-title">Visit our Nairobi store <span class="demo-tag">DEMO</span></h2>' +
-      '<div class="store-grid"><div class="info-card"><h3>Store hours</h3><p>Mon–Fri: 9:00 AM – 6:00 PM<br>Sat: 9:00 AM – 5:00 PM<br>Sun: 9:00 AM – 2:00 PM</p><p class="demo-note">Store address and phone are demo placeholders — to be confirmed by Oram.</p></div>' +
-      '<div class="info-card"><h3>Free eye test &amp; free repair</h3><p>Book a free eye test with our team, or bring any frame in for a free repair check — member or not.</p><a class="btn" href="#/book">Book Free Appointment →</a></div></div></section>' +
-      '<section class="wrap"><h2 class="section-title">Questions, answered</h2>' +
+      '<section class="wrap" id="homeFaq"><h2 class="section-title">Questions, answered</h2>' +
       '<details class="faq"><summary>How long does delivery take?</summary><p>In this demo, orders are not really placed or delivered — delivery is shown as 3 days after ordering in Nairobi, but that is a demo estimate. Real delivery times are still to be confirmed.</p></details>' +
       '<details class="faq"><summary>Can I return a frame?</summary><p>In this demo there are no real orders, so there is no returns process yet. The plan is a 7-day return window on unworn frames — the real policy is still to be confirmed.</p></details>' +
       '<details class="faq"><summary>Is the eye test really free?</summary><p>Yes — the in-store eye test is free, and booking it costs nothing. It takes about 30 minutes and we confirm your slot by phone. The home eye test is a separate demo service — see <a href="#/services">Services</a>.</p></details>' +
       '<details class="faq"><summary>How does Gold save me money?</summary><p>Gold members pay 25% less on regular-priced frames — the Gold price is shown under the normal price on every product. Membership is KSh 500 a year for 12 months. Joining is a demo toggle here; no payment is taken yet.</p></details>' +
       '<details class="faq"><summary>How does virtual try-on work?</summary><p>Upload one straight-on photo of your face (it stays in your browser), then swipe through the collection and drag each frame into place. You can also use your live camera — if it is unavailable, photo upload always works as a fallback.</p></details></section>' +
-      '<section class="wrap"><div class="info-card"><h3>New to glasses? Start with the guides</h3><p><a href="#/buying-guide">The Buying Guide</a> explains frame parts, sizes, face shapes, materials and lens types in plain words — and the <a href="#/size-guide">Size Guide</a> shows the exact measurements of every frame we sell.</p></div></section>';
+      '<section class="wrap"><h2 class="section-title">Visit our Nairobi store <span class="demo-tag">DEMO</span></h2>' +
+      '<div class="store-grid"><div class="info-card"><h3>Store hours</h3><p>Mon–Fri: 9:00 AM – 6:00 PM<br>Sat: 9:00 AM – 5:00 PM<br>Sun: 9:00 AM – 2:00 PM</p><p class="demo-note">Store address and phone are demo placeholders — to be confirmed by Oram.</p></div>' +
+      '<div class="info-card"><h3>Free eye test &amp; free repair</h3><p>Book a free eye test with our team, or bring any frame in for a free repair check — member or not.</p><a class="btn" href="#/book">Book Free Appointment →</a></div></div></section>';
   }
 
   function parseQuery(hash) {
@@ -313,10 +397,12 @@
     if (ignore !== 'size' && q.size) { var sizes = multi(q.size); list = list.filter(function (p) { return sizes.indexOf(sizeBand(p)) !== -1; }); }
     if (ignore !== 'color' && q.color) { var cols = multi(q.color); list = list.filter(function (p) { return colourFamilies(p).some(function (c) { return cols.indexOf(c) !== -1; }); }); }
     if (ignore !== 'price' && q.maxPrice) list = list.filter(function (p) { return p.price <= Number(q.maxPrice); });
+    if (q.onlyWish) { var w = loadWish(); list = list.filter(function (p) { return w.indexOf(p.sku) !== -1; }); }
     if (q.q) { var s = q.q.toLowerCase(); list = list.filter(function (p) { return (p.name + ' ' + p.sku + ' ' + p.shape + ' ' + p.material + ' ' + p.collection).toLowerCase().indexOf(s) !== -1; }); }
     if (q.sort === 'price-asc') list.sort(function (a, b) { return a.price - b.price; });
     if (q.sort === 'price-desc') list.sort(function (a, b) { return b.price - a.price; });
     if (q.sort === 'discount') list.sort(function (a, b) { return (offPct(b) || 0) - (offPct(a) || 0); });
+    if (q.sort === 'newest') list.reverse();
     return list;
   }
   /* Counts for one facet, counted against the catalog filtered by every OTHER active filter — so a count means "frames you would get if you picked this". */
@@ -333,113 +419,195 @@
     var grid = document.getElementById('shopGrid');
     if (!grid) return;
     var list = applyShopFilters(q);
-    grid.innerHTML = gridHTML(list, q.view === 'list' ? 'list' : 'grid');
-    var count = document.getElementById('shopCount');
-    if (count) count.textContent = list.length + ' of ' + PRODUCTS.length + ' frames';
+    grid.innerHTML = gridHTML(list);
+    var label = 'Showing ' + list.length + ' of ' + PRODUCTS.length + ' frames';
+    document.querySelectorAll('.shop-count-text').forEach(function (el) { el.textContent = label; });
+    var sl = document.querySelector('.showing-line');
+    if (sl) sl.textContent = label;
     bindTilt();
   }
   function shopUrl(q) {
     var s = [];
-    ['cat', 'shape', 'gender', 'sort', 'q', 'type', 'material', 'color', 'size', 'maxPrice', 'view'].forEach(function (k) { if (q[k]) s.push(k + '=' + encodeURIComponent(q[k])); });
+    ['cat', 'shape', 'gender', 'sort', 'q', 'type', 'material', 'color', 'size', 'maxPrice', 'view', 'onlyWish'].forEach(function (k) { if (q[k]) s.push(k + '=' + encodeURIComponent(q[k])); });
     return '#/shop' + (s.length ? '?' + s.join('&') : '');
   }
-  function viewShop(q) {
-    q.cat = q.cat || 'all'; q.shape = q.shape || 'all'; q.gender = q.gender || 'all'; q.sort = q.sort || 'featured'; q.q = q.q || ''; q.view = q.view || 'grid';
-    var list = applyShopFilters(q);
+  /* ---------- v4 shop: right filter drawer + sticky toolbar ---------- */
+  var shopDraft = null;
+  var filterOpen = {};
+  function draftFromQuery(q) {
     var multi = function (v) { return v ? String(v).split(',').filter(Boolean) : []; };
-    var cats = [['all', 'All'], ['eyeglasses', 'Eyeglasses'], ['sunglasses', 'Sunglasses'], ['screen', 'Screen Glasses'], ['kids', 'Kids']];
-    var shapes = ['all'].concat(Object.keys(SHAPE_MAP));
+    return {
+      cat: q.cat || 'all', shape: q.shape || 'all', gender: q.gender || 'all',
+      type: multi(q.type), material: multi(q.material), color: multi(q.color), size: multi(q.size),
+      maxPrice: q.maxPrice ? Number(q.maxPrice) : PRICE_MAX
+    };
+  }
+  function appliedFilterCount(q) {
+    var n = 0;
+    if (q.cat && q.cat !== 'all') n += 1;
+    if (q.shape && q.shape !== 'all') n += 1;
+    if (q.gender && q.gender !== 'all') n += 1;
+    ['type', 'material', 'color', 'size'].forEach(function (f) { if (q[f]) n += String(q[f]).split(',').filter(Boolean).length; });
+    if (q.maxPrice) n += 1;
+    return n;
+  }
+  function draftEqualsApplied() {
+    return JSON.stringify(shopDraft) === JSON.stringify(draftFromQuery(parseQuery(location.hash)));
+  }
+  function drawerRows(facet, vals, counts, single) {
+    return vals.map(function (v) {
+      var sel = single ? shopDraft[facet] === v.key : shopDraft[facet].indexOf(v.key) !== -1;
+      var n = counts[v.key] || 0;
+      if (!n && !sel) return '';
+      return '<button class="frow' + (sel ? ' selected' : '') + '" data-action="' + (single ? 'draft-pick' : 'draft-toggle') + '" data-facet="' + facet + '" data-value="' + esc(v.key) + '">' +
+        '<span class="frow-check">' + (sel ? '✓' : '') + '</span><span class="frow-name">' + esc(v.label) + '</span><span class="frow-count">' + n + '</span></button>';
+    }).join('');
+  }
+  function drawerGroup(key, title, inner, selNote) {
+    var open = !!filterOpen[key];
+    return '<div class="facc' + (open ? ' open' : '') + '"><button class="facc-head" data-action="filter-acc" data-group="' + key + '"><span>' + title + (selNote ? ' <span class="facc-sel">' + esc(selNote) + '</span>' : '') + '</span><span class="facc-icon">' + (open ? '−' : '+') + '</span></button><div class="facc-body">' + inner + '</div></div>';
+  }
+  function renderFilterDrawer() {
+    var body = document.getElementById('filterBody');
+    if (!body || !shopDraft) return;
+    var q = parseQuery(location.hash);
+    var catBase = applyShopFilters(q, 'cat');
+    var catCounts = {};
+    catBase.forEach(function (p) { catCounts[p.category] = (catCounts[p.category] || 0) + 1; });
     var shapeBase = applyShopFilters(q, 'shape');
-    var shapeCount = function (s) {
-      if (s === 'all') return shapeBase.length;
-      var targets = SHAPE_MAP[s] || [s];
-      return shapeBase.filter(function (p) { return targets.indexOf(p.shape) !== -1; }).length;
-    };
+    var shapeCounts = { all: shapeBase.length };
+    Object.keys(SHAPE_MAP).forEach(function (sk) {
+      var targets = SHAPE_MAP[sk] || [sk];
+      shapeCounts[sk] = shapeBase.filter(function (p) { return targets.indexOf(p.shape) !== -1; }).length;
+    });
     var genderBase = applyShopFilters(q, 'gender');
-    var genderCount = function (g) {
-      if (g === 'all') return genderBase.length;
-      return genderBase.filter(function (p) { return p.gender === g || p.gender === 'unisex'; }).length;
-    };
+    var genderCounts = { all: genderBase.length };
+    genderBase.forEach(function (p) { genderCounts[p.gender] = (genderCounts[p.gender] || 0) + 1; });
     var typeCounts = facetCounts(q, 'type');
     var matCounts = facetCounts(q, 'material');
     var colCounts = facetCounts(q, 'color');
     var sizeCounts = facetCounts(q, 'size');
-    var typeVals = ['Full Rim', 'Rimless', 'Semi-Rimless', 'Browline'];
-    var matVals = ['Titanium', 'Acetate', 'Horn', 'Nylon', 'TR90', 'Metal', 'Other'];
-    var colVals = ['Gold', 'Black', 'Silver', 'Brown', 'Green', 'Blue', 'Pink', 'Clear'];
-    var sizeVals = ['S', 'M', 'L', 'XL'];
-    var facetGroup = function (title, facet, vals, counts) {
-      var sel = multi(q[facet]);
-      return '<div class="facet-group"><h3>' + title + '</h3>' + vals.map(function (v) {
-        var n = counts[v] || 0;
-        if (!n && sel.indexOf(v) === -1) return '';
-        return '<label><input type="checkbox" data-facet="' + facet + '" data-value="' + esc(v) + '"' + (sel.indexOf(v) !== -1 ? ' checked' : '') + '> ' + esc(v) + ' <span class="facet-count">(' + n + ')</span></label>';
-      }).join('') + '</div>';
+    var catVals = [['all', 'All frames'], ['eyeglasses', 'Eyeglasses'], ['sunglasses', 'Sunglasses'], ['screen', 'Screen Glasses'], ['kids', 'Kids']].map(function (c) { return { key: c[0], label: c[1] }; });
+    var shapeVals = [{ key: 'all', label: 'All shapes' }].concat(Object.keys(SHAPE_MAP).map(function (s) { return { key: s, label: s.charAt(0).toUpperCase() + s.slice(1) }; }));
+    var genderVals = [{ key: 'all', label: 'Everyone' }, { key: 'women', label: 'Women' }, { key: 'men', label: 'Men' }];
+    var typeVals = ['Full Rim', 'Rimless', 'Semi-Rimless', 'Browline'].map(function (v) { return { key: v, label: v }; });
+    var matVals = ['Titanium', 'Acetate', 'Horn', 'Nylon', 'TR90', 'Metal', 'Other'].map(function (v) { return { key: v, label: v }; });
+    var colVals = ['Gold', 'Black', 'Silver', 'Brown', 'Green', 'Blue', 'Pink', 'Clear'].map(function (v) { return { key: v, label: v }; });
+    var sizeVals = ['S', 'M', 'L', 'XL'].map(function (v) { return { key: v, label: sizeBandLabel(v) }; });
+    var selNote = function (facet, single) {
+      if (single) return shopDraft[facet] !== 'all' ? shopDraft[facet] : '';
+      return shopDraft[facet].length ? shopDraft[facet].length + ' selected' : '';
     };
-    var priceCap = q.maxPrice ? Number(q.maxPrice) : PRICE_MAX;
-    var hasFilters = q.cat !== 'all' || q.shape !== 'all' || q.gender !== 'all' || q.q || q.type || q.material || q.color || q.size || q.maxPrice;
-    return '<section class="wrap"><h1 class="section-title">Shop frames</h1>' +
-      '<p class="section-sub"><span id="shopCount">' + list.length + ' of ' + PRODUCTS.length + ' frames</span> · Prices in KSh · Gold members pay 25% less on frames.</p>' +
-      '<p>Not sure where to start? <a href="#/finder">Take the 2-minute Frame Finder →</a></p>' +
-      (loadTrial().length ? '<p class="trial-banner">🏠 Home trial: ' + loadTrial().length + ' of 4 frames picked — <a href="#/services">review &amp; request →</a></p>' : '') +
-      '<div class="toolbar">' + cats.map(function (c) {
-        return '<a class="chip' + (q.cat === c[0] ? ' active' : '') + '" href="' + shopUrl(Object.assign({}, q, { cat: c[0] })) + '">' + c[1] + '</a>';
-      }).join('') +
-      '<span class="view-toggle" role="group" aria-label="Result view"><button class="' + (q.view !== 'list' ? 'active' : '') + '" data-action="shop-view" data-view="grid" aria-label="Grid view">▦ Grid</button>' +
-      '<button class="' + (q.view === 'list' ? 'active' : '') + '" data-action="shop-view" data-view="list" aria-label="List view">☰ List</button></span></div>' +
-      '<div class="shop-layout"><aside class="filter-box"><div style="display:flex;justify-content:space-between;align-items:baseline"><h3 style="margin-top:0">Filters</h3>' +
-      (hasFilters ? '<a href="#/shop" style="font-size:.85rem">Clear All</a>' : '') + '</div>' +
-      '<div class="facet-group"><h3>Shape</h3>' +
-      shapes.map(function (s) {
-        var label = s === 'all' ? 'All shapes' : s.charAt(0).toUpperCase() + s.slice(1);
-        return '<label><input type="radio" name="shape" data-shop-link="' + esc(shopUrl(Object.assign({}, q, { shape: s }))) + '"' + (q.shape === s ? ' checked' : '') + '> ' + esc(label) + ' <span class="facet-count">(' + shapeCount(s) + ')</span></label>';
-      }).join('') + '</div>' +
-      '<div class="facet-group"><h3>For</h3>' + [['all', 'Everyone'], ['women', 'Women'], ['men', 'Men']].map(function (g) {
-        return '<label><input type="radio" name="gender" data-shop-link="' + esc(shopUrl(Object.assign({}, q, { gender: g[0] }))) + '"' + (q.gender === g[0] ? ' checked' : '') + '> ' + g[1] + ' <span class="facet-count">(' + genderCount(g[0]) + ')</span></label>';
-      }).join('') + '</div>' +
-      facetGroup('Frame type', 'type', typeVals, typeCounts) +
-      facetGroup('Frame size', 'size', sizeVals, sizeCounts) +
-      '<p class="demo-note" style="margin:.2rem 0 0">Sizes are a rough guide from lens width: S under 50 mm, M 50–51, L 52–53, XL 54 mm or more. <a href="#/size-guide">How sizes work →</a></p>' +
-      facetGroup('Material', 'material', matVals, matCounts) +
-      facetGroup('Colour', 'color', colVals, colCounts) +
-      '<div class="facet-group"><h3>Price</h3><p class="facet-count" id="priceRangeLabel">Up to ' + fmt(priceCap) + '</p>' +
-      '<input type="range" id="priceRange" min="' + PRICE_MIN + '" max="' + PRICE_MAX + '" step="100" value="' + priceCap + '" aria-label="Maximum price">' +
-      '<p class="facet-count">' + fmt(PRICE_MIN) + ' – ' + fmt(PRICE_MAX) + '</p></div>' +
-      '<h3>Sort by</h3><select id="sortSelect">' +
-      [['featured', 'Featured'], ['price-asc', 'Price: low to high'], ['price-desc', 'Price: high to low'], ['discount', 'Biggest discount']].map(function (o) {
-        return '<option value="' + o[0] + '"' + (q.sort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
-      }).join('') + '</select>' +
-      '<h3>Search</h3><input id="shopSearch" type="search" placeholder="Search frames…" value="' + esc(q.q) + '" aria-label="Search frames in shop">' +
-      (q.cat === 'kids' ? '<p class="demo-note" style="margin-top:1rem">No kids frames in this demo catalog yet — the 13 frames we have are adult sizes. Kids styles will be added later.</p>' : '') +
-      '</aside><div><div id="shopGrid">' + gridHTML(list, q.view) + '</div></div></div></section>';
+    var groups = '';
+    groups += drawerGroup('category', 'Category', drawerRows('cat', catVals, catCounts, true), selNote('cat', true));
+    groups += drawerGroup('shape', 'Shape', drawerRows('shape', shapeVals, shapeCounts, true), selNote('shape', true));
+    groups += drawerGroup('gender', 'For', drawerRows('gender', genderVals, genderCounts, true), selNote('gender', true));
+    groups += drawerGroup('type', 'Frame type', drawerRows('type', typeVals, typeCounts, false), selNote('type'));
+    groups += drawerGroup('material', 'Material', drawerRows('material', matVals, matCounts, false), selNote('material'));
+    groups += drawerGroup('color', 'Colour', drawerRows('color', colVals, colCounts, false), selNote('color'));
+    groups += drawerGroup('size', 'Frame size', drawerRows('size', sizeVals, sizeCounts, false), selNote('size'));
+    groups += '<div class="facc' + (filterOpen.price ? ' open' : '') + '"><button class="facc-head" data-action="filter-acc" data-group="price"><span>Price' + (shopDraft.maxPrice < PRICE_MAX ? ' <span class="facc-sel">up to ' + fmt(shopDraft.maxPrice) + '</span>' : '') + '</span><span class="facc-icon">' + (filterOpen.price ? '−' : '+') + '</span></button><div class="facc-body">' +
+      '<p class="facet-count" id="filterPriceLabel">Up to ' + fmt(shopDraft.maxPrice) + '</p>' +
+      '<input type="range" id="filterPrice" min="' + PRICE_MIN + '" max="' + PRICE_MAX + '" step="100" value="' + shopDraft.maxPrice + '" aria-label="Maximum price">' +
+      '<p class="facet-count">' + fmt(PRICE_MIN) + ' – ' + fmt(PRICE_MAX) + '</p></div></div>';
+    groups += '<p class="demo-note" style="margin-top:1rem">Sizes are a rough guide from lens width: S under 50 mm, M 50–51, L 52–53, XL 54 mm or more. <a href="#/size-guide">How sizes work →</a></p>';
+    body.innerHTML = groups;
+    var pr = document.getElementById('filterPrice');
+    if (pr) {
+      pr.addEventListener('input', function () {
+        shopDraft.maxPrice = Number(pr.value);
+        var lab = document.getElementById('filterPriceLabel');
+        if (lab) lab.textContent = 'Up to ' + fmt(shopDraft.maxPrice);
+        updateFilterFooter();
+      });
+    }
+    updateFilterFooter();
   }
-
+  function updateFilterFooter() {
+    var apply = document.getElementById('applyFilters');
+    var reset = document.getElementById('resetFilters');
+    if (apply) apply.disabled = !shopDraft || draftEqualsApplied();
+    if (reset) {
+      var q = parseQuery(location.hash);
+      var draftEmpty = shopDraft.cat === 'all' && shopDraft.shape === 'all' && shopDraft.gender === 'all' && !shopDraft.type.length && !shopDraft.material.length && !shopDraft.color.length && !shopDraft.size.length && shopDraft.maxPrice >= PRICE_MAX;
+      reset.disabled = draftEmpty && appliedFilterCount(q) === 0;
+    }
+    var chip = document.getElementById('filterCountChip');
+    var n = appliedFilterCount(parseQuery(location.hash));
+    if (chip) { chip.textContent = n; chip.style.display = n ? '' : 'none'; }
+  }
+  function openFilterDrawer() {
+    shopDraft = draftFromQuery(parseQuery(location.hash));
+    renderFilterDrawer();
+    var d = document.getElementById('filterDrawer'); if (d) d.classList.add('open');
+    var o = document.getElementById('filterOverlay'); if (o) o.classList.add('open');
+    document.body.classList.add('drawer-open');
+  }
+  function closeFilterDrawer() {
+    var d = document.getElementById('filterDrawer'); if (d) d.classList.remove('open');
+    var o = document.getElementById('filterOverlay'); if (o) o.classList.remove('open');
+    document.body.classList.remove('drawer-open');
+  }
+  function viewShop(q) {
+    q.cat = q.cat || 'all'; q.shape = q.shape || 'all'; q.gender = q.gender || 'all'; q.sort = q.sort || 'featured'; q.q = q.q || '';
+    if (!shopDraft) shopDraft = draftFromQuery(q);
+    var list = applyShopFilters(q);
+    var sortLabels = { featured: 'Featured', 'price-asc': 'Price: low to high', 'price-desc': 'Price: high to low', discount: 'Biggest discount', newest: 'Newest' };
+    var n = appliedFilterCount(q);
+    var sortMenu = ['featured', 'price-asc', 'price-desc', 'discount', 'newest'].map(function (k) {
+      return '<button class="sort-opt' + (q.sort === k ? ' active' : '') + '" data-action="sort-pick" data-sort="' + k + '">' + (q.sort === k ? '✓ ' : '') + sortLabels[k] + '</button>';
+    }).join('');
+    return '<section class="wrap shop-page"><div class="shop-toolbar">' +
+      '<div class="shop-toolbar-left"><h1 class="section-title" style="margin:0">Shop frames</h1>' +
+      '<p class="section-sub shop-count-text" style="margin:.15rem 0 0">Showing ' + list.length + ' of ' + PRODUCTS.length + ' frames</p></div>' +
+      '<div class="shop-toolbar-right">' +
+      '<button class="chip wish-only' + (q.onlyWish ? ' active' : '') + '" data-action="wish-only" aria-pressed="' + !!q.onlyWish + '">♥ Wishlist only</button>' +
+      '<div class="sort-wrap"><button class="chip sort-btn" data-action="sort-toggle" aria-haspopup="true">Sort: ' + sortLabels[q.sort] + ' ▾</button><div class="sort-menu" id="sortMenu">' + sortMenu + '</div></div>' +
+      '<button class="chip filter-btn" data-action="open-filters">Filters <span class="filter-chip" id="filterCountChip"' + (n ? '' : ' style="display:none"') + '>' + n + '</span></button>' +
+      '</div></div>' +
+      '<p class="section-sub">Not sure where to start? <a href="#/finder">Take the 2-minute Frame Finder →</a></p>' +
+      (loadTrial().length ? '<p class="trial-banner">🏠 Home trial: ' + loadTrial().length + ' of 4 frames picked — <a href="#/services">review &amp; request →</a></p>' : '') +
+      (q.cat === 'kids' ? '<p class="demo-note">No kids frames in this demo catalog yet — the 13 frames we have are adult sizes. Kids styles will be added later.</p>' : '') +
+      '<div class="shop-grid-wrap"><div id="shopGrid">' + gridHTML(list) + '</div>' +
+      '<p class="showing-line">Showing ' + list.length + ' of ' + PRODUCTS.length + ' frames</p></div>' +
+      '<div class="drawer-overlay" id="filterOverlay"></div>' +
+      '<aside class="filter-drawer" id="filterDrawer" aria-label="Filters"><div class="drawer-head"><h2>Filters</h2><button class="icon-btn" data-action="close-filters" aria-label="Close filters">✕</button></div>' +
+      '<div class="filter-body" id="filterBody"></div>' +
+      '<div class="drawer-foot filter-foot"><button class="btn" id="applyFilters" data-action="apply-filters">Apply</button>' +
+      '<button class="btn ghost" id="resetFilters" data-action="reset-filters">Reset</button></div></aside>' +
+      '</section>';
+  }
   var pdp = { sku: null, variant: 0, mode: 'complete', lens: 0, qty: 1, powerType: 'power', powerChoice: 'later', reSPH: '-2.00', leSPH: '-2.00', samePower: true, addCyl: false, reCYL: '-1.00', reAXIS: '90', leCYL: '-1.00', leAXIS: '90', rxFileName: '' };
   function pdpUnitTotal() { var p = bySku(pdp.sku); if (!p) return 0; return pdp.mode === 'complete' ? p.price + LENS_PACKAGES[pdp.lens].price : p.price; }
-  function lensConfigHTML(p) {
-    var steps = '';
-    /* Step 1 — power type */
-    steps += '<div class="config-step"><p class="config-step-label">Step 1 of 3 — Power type</p><h3>How do you want your lenses?</h3><div class="config-opts">' + POWER_TYPES.map(function (t) {
-      return '<button class="finder-opt config-opt' + (pdp.powerType === t.key ? ' selected' : '') + '" data-action="power-type" data-value="' + t.key + '"><strong>' + t.label + '</strong><span>' + t.sub + '</span></button>';
-    }).join('') + '</div></div>';
-    if (pdp.powerType === 'frame') {
-      steps += '<div class="config-step"><p class="demo-note">Frame only — no lenses, no power needed. You can add lenses later at the store.</p></div>';
-      return steps;
+  /* ---------- v4 lens drawer (right slide-in, 3 steps) ---------- */
+  var lensDrawer = { step: 1, filter: 'bestsellers' };
+  var LENS_FILTERS = [
+    { key: 'bestsellers', label: 'Bestsellers' },
+    { key: 'work', label: 'Work Friendly' },
+    { key: 'high', label: 'High Power' },
+    { key: 'coloured', label: 'Coloured' },
+    { key: 'all', label: 'All' }
+  ];
+  function lensProgressHTML() {
+    var steps = ['Power Type', 'Lenses', 'Add Power'];
+    return '<div class="lens-progress">' + steps.map(function (s, i) {
+      var n = i + 1;
+      var state = lensDrawer.step > n ? 'done' : lensDrawer.step === n ? 'active' : '';
+      var mark = lensDrawer.step > n ? '✓' : String(n);
+      return '<span class="lens-step ' + state + '"><span class="lens-step-dot">' + mark + '</span>' + s + '</span>';
+    }).join('<span class="lens-step-sep"></span>') + '</div>';
+  }
+  function lensStep3HTML(p) {
+    if (pdp.powerType === 'zeropower') {
+      return '<div class="lens-body"><p class="config-step-label">Step 3 of 3 — Add your power</p><h3>No prescription needed</h3><p>Zero-power lenses with a blue-cut screen filter — no power to enter. Your lenses will be plain (zero power).</p><p class="demo-note">The blue-cut filter helps with screen time. This is not medical advice; a free eye test can confirm what suits your eyes.</p></div>';
     }
-    /* Step 2 — choose lenses, shown as Frame + Lens combined prices */
-    steps += '<div class="config-step"><p class="config-step-label">Step 2 of 3 — Choose your lenses <span class="demo-tag">DEMO PRICES</span></p><h3>Pick a lens package</h3>' +
-      LENS_PACKAGES.map(function (l, i) {
-        return '<label class="lens-option"><span><input type="radio" name="lens" data-action="lens" data-i="' + i + '"' + (i === pdp.lens ? ' checked' : '') + '> <strong>' + esc(l.name) + '</strong><br><small style="color:var(--muted)">' + esc(l.note) + '</small></span><span style="text-align:right"><strong>Frame + Lens: ' + fmt(p.price + l.price) + '</strong><br><small style="color:var(--muted)">Lens ' + fmt(l.price) + '</small></span></label>';
-      }).join('') +
-      '<p class="demo-note">No lens package is free — each adds its demo price above. The total at the top of the page updates as you pick.</p></div>';
-    /* Step 3 — add your power */
     var choice = pdp.powerChoice;
-    steps += '<div class="config-step"><p class="config-step-label">Step 3 of 3 — Add your power</p><h3>Your prescription</h3><div class="config-opts">' +
+    var out = '<div class="lens-body"><p class="config-step-label">Step 3 of 3 — Add your power</p><h3>Your prescription</h3><div class="config-opts">' +
       '<button class="finder-opt config-opt' + (choice === 'later' ? ' selected' : '') + '" data-action="power-choice" data-value="later"><strong>Submit power later</strong><span>Buy now, send your prescription within 15 days — your order waits for it.</span></button>' +
       '<button class="finder-opt config-opt' + (choice === 'manual' ? ' selected' : '') + '" data-action="power-choice" data-value="manual"><strong>Enter power manually</strong><span>Type in your SPH values from your prescription.</span></button>' +
       '<button class="finder-opt config-opt' + (choice === 'upload' ? ' selected' : '') + '" data-action="power-choice" data-value="upload"><strong>Upload prescription</strong><span>Send us a photo or scan — it stays in your browser in this demo.</span></button></div>';
     if (choice === 'manual') {
-      steps += '<div class="power-grid"><div><label for="reSPH">Right Eye (RE) — SPH</label><select id="reSPH" data-power-field="reSPH">' + sphOptions(pdp.reSPH) + '</select></div>' +
+      out += '<div class="power-grid"><div><label for="reSPH">Right Eye (RE) — SPH</label><select id="reSPH" data-power-field="reSPH">' + sphOptions(pdp.reSPH) + '</select></div>' +
         '<div><label for="leSPH">Left Eye (LE) — SPH</label><select id="leSPH" data-power-field="leSPH"' + (pdp.samePower ? ' disabled' : '') + '>' + sphOptions(pdp.samePower ? pdp.reSPH : pdp.leSPH) + '</select></div></div>' +
         '<label style="font-weight:400;margin-top:.6rem"><input type="checkbox" id="samePower" data-power-field="samePower" style="width:auto"' + (pdp.samePower ? ' checked' : '') + '> Same power in both eyes</label>' +
         '<label style="font-weight:400"><input type="checkbox" id="addCyl" data-power-field="addCyl" style="width:auto"' + (pdp.addCyl ? ' checked' : '') + '> Add cylindrical power (CYL / AXIS)</label>' +
@@ -447,19 +615,133 @@
         '<div><label for="reAXIS">AXIS (Right Eye, 0–180°)</label><input id="reAXIS" data-power-field="reAXIS" type="number" min="0" max="180" value="' + esc(pdp.reAXIS) + '"></div></div>' +
         '<p class="demo-note">SPH is the main strength on your prescription. If your prescription has CYL and AXIS values, add them too — otherwise leave them off. This is not medical advice; a free eye test can confirm your power.</p>';
     } else if (choice === 'upload') {
-      steps += '<p style="margin-top:.8rem"><label class="btn ghost" style="cursor:pointer">Choose prescription file<input type="file" id="rxFile" accept="image/*,.pdf" style="display:none"></label>' +
+      out += '<p style="margin-top:.8rem"><label class="btn ghost" style="cursor:pointer">Choose prescription file<input type="file" id="rxFile" accept="image/*,.pdf" style="display:none"></label>' +
         (pdp.rxFileName ? ' <strong>' + esc(pdp.rxFileName) + '</strong> — saved in this browser only (demo).' : ' <span class="demo-note">Photo or PDF — stored in your browser only, never uploaded.</span>') + '</p>';
     } else {
-      steps += '<p class="demo-note" style="margin-top:.6rem">No problem — your order is saved with power marked "to be submitted". Send it within 15 days and we will make your lenses then.</p>';
+      out += '<p class="demo-note" style="margin-top:.6rem">No problem — your order is saved with power marked "to be submitted". Send it within 15 days and we will make your lenses then.</p>';
     }
-    steps += '</div>';
-    return steps;
+    return out + '</div>';
   }
-  function updatePdpQtyUI() {
-    var total = pdpUnitTotal() * pdp.qty;
-    var q1 = document.getElementById('pdpQty'); if (q1) q1.textContent = pdp.qty;
-    var q2 = document.getElementById('stickyQty'); if (q2) q2.textContent = pdp.qty;
-    var b = document.getElementById('pdpAddBtn'); if (b) b.textContent = 'Add to Cart — ' + fmt(total);
+  function lensDrawerHTML() {
+    var p = bySku(pdp.sku);
+    if (!p) return '';
+    var head = '<div class="drawer-head"><button class="icon-btn" data-action="lens-back" aria-label="Back">←</button><h2>Select Lens Type</h2><button class="icon-btn" data-action="lens-close" aria-label="Close lens selector">✕</button></div>';
+    var body = lensProgressHTML();
+    if (lensDrawer.step === 1) {
+      body += '<div class="lens-body"><p class="card-meta">' + esc(p.name) + ' · Frame ' + fmt(p.price) + '</p>' +
+        POWER_TYPES.map(function (t) {
+          return '<button class="finder-opt config-opt lens-type-opt" data-action="lens-type" data-value="' + t.key + '"><strong>' + t.label + '</strong><span>' + t.sub + '</span><span class="lens-chevron">›</span></button>';
+        }).join('') + '</div>';
+    } else if (lensDrawer.step === 2) {
+      var pkgs = LENS_PACKAGES.filter(function (l) { return lensDrawer.filter === 'all' || l.tags.indexOf(lensDrawer.filter) !== -1; });
+      body += '<div class="lens-body"><p class="card-meta">' + esc(p.name) + ' · ' + esc(powerTypeLabel(pdp.powerType)) + ' · Frame ' + fmt(p.price) + '</p>' +
+        '<div class="lens-filters">' + LENS_FILTERS.map(function (f) {
+          return '<button class="chip lens-filter' + (lensDrawer.filter === f.key ? ' active' : '') + '" data-action="lens-filter" data-filter="' + f.key + '">' + f.label + '</button>';
+        }).join('') + '</div>' +
+        pkgs.map(function (l) {
+          var i = LENS_PACKAGES.indexOf(l);
+          return '<button class="lens-package' + (pdp.lens === i ? ' selected' : '') + '" data-action="lens-pick" data-i="' + i + '">' +
+            '<span class="lens-package-main"><strong>' + esc(l.name) + '</strong>' +
+            l.features.map(function (f) { return '<span class="lens-feat">✓ ' + esc(f) + '</span>'; }).join('') + '</span>' +
+            '<span class="lens-package-price"><strong>Frame + Lens: ' + fmt(p.price + l.price) + '</strong><small>Lens ' + fmt(l.price) + '</small><span class="lens-chevron">›</span></span></button>';
+        }).join('') +
+        '<p class="demo-note">Lens prices are demo prices. The total updates as you pick.</p></div>';
+    } else {
+      body += lensStep3HTML(p);
+    }
+    var foot = '';
+    if (lensDrawer.step === 3) {
+      foot = '<div class="drawer-foot lens-foot"><div class="qty-stepper"><button data-action="lens-qty" data-delta="-1" aria-label="Decrease quantity">−</button><span id="lensQty">' + pdp.qty + '</span><button data-action="lens-qty" data-delta="1" aria-label="Increase quantity">+</button></div>' +
+        '<button class="btn black" data-action="lens-add-cart">Add to Cart — ' + fmt(pdpUnitTotal() * pdp.qty) + '</button></div>';
+    }
+    return head + body + foot;
+  }
+  function bindLensPowerFields() {
+    var d = document.getElementById('lensDrawer');
+    if (!d) return;
+    d.querySelectorAll('[data-power-field]').forEach(function (el) {
+      el.addEventListener('change', function () {
+        var f = el.getAttribute('data-power-field');
+        if (f === 'samePower') {
+          pdp.samePower = el.checked;
+          if (pdp.samePower) pdp.leSPH = pdp.reSPH;
+          renderLensDrawer();
+        } else if (f === 'addCyl') {
+          pdp.addCyl = el.checked;
+          var cf = document.getElementById('cylFields');
+          if (cf) cf.style.display = pdp.addCyl ? '' : 'none';
+        } else if (f === 'reAXIS') {
+          pdp.reAXIS = String(Math.max(0, Math.min(180, Number(el.value) || 0)));
+        } else {
+          pdp[f] = el.value;
+          if (f === 'reSPH' && pdp.samePower) pdp.leSPH = el.value;
+        }
+      });
+    });
+    var rx = document.getElementById('rxFile');
+    if (rx) rx.addEventListener('change', function () {
+      var f = rx.files && rx.files[0];
+      if (!f) return;
+      pdp.rxFileName = f.name;
+      renderLensDrawer();
+      toast('Prescription attached: ' + f.name + ' (demo — stays in your browser)');
+    });
+  }
+  function updateLensAddBtn() {
+    var b = document.querySelector('#lensDrawer [data-action="lens-add-cart"]');
+    if (b) b.textContent = 'Add to Cart — ' + fmt(pdpUnitTotal() * pdp.qty);
+    var q = document.getElementById('lensQty');
+    if (q) q.textContent = pdp.qty;
+  }
+  function renderLensDrawer() {
+    var d = document.getElementById('lensDrawer');
+    if (!d) return;
+    d.innerHTML = lensDrawerHTML();
+    bindLensPowerFields();
+  }
+  function openLensDrawer() {
+    if (!pdp.sku) return;
+    pdp.qty = 1;
+    lensDrawer.step = 1; lensDrawer.filter = 'bestsellers';
+    renderLensDrawer();
+    document.getElementById('lensDrawer').classList.add('open');
+    document.getElementById('lensOverlay').classList.add('open');
+    document.body.classList.add('drawer-open');
+  }
+  function closeLensDrawer() {
+    var d = document.getElementById('lensDrawer'); if (d) d.classList.remove('open');
+    var o = document.getElementById('lensOverlay'); if (o) o.classList.remove('open');
+    document.body.classList.remove('drawer-open');
+  }
+  /* ---------- remove-from-cart confirmation + 360° placeholder ---------- */
+  var pendingRemoveKey = null;
+  function openConfirmRemove(key) {
+    pendingRemoveKey = key;
+    var card = document.getElementById('confirmCard');
+    var item = loadCart().find(function (i) { return i.key === key; });
+    var p = item ? bySku(item.sku) : null;
+    card.innerHTML = '<h2>Remove from cart?</h2><p>Remove <strong>' + esc(p ? p.name : 'this item') + '</strong> from your cart?</p>' +
+      '<p class="confirm-actions"><button class="btn" data-action="confirm-remove">Yes, remove</button>' +
+      '<button class="btn ghost" data-action="remove-to-wishlist">Move to wishlist</button></p>' +
+      '<p><button class="link-btn" data-action="cancel-remove">Keep it in my cart</button></p>';
+    document.getElementById('confirmOverlay').classList.add('open');
+  }
+  function closeConfirm() {
+    var o = document.getElementById('confirmOverlay');
+    if (o) o.classList.remove('open');
+    pendingRemoveKey = null;
+  }
+  function open360(sku) {
+    var p = bySku(sku); if (!p) return;
+    document.getElementById('view360Card').innerHTML = '<button class="icon-btn modal-x" data-action="close-360" aria-label="Close 360 degree view">✕</button>' +
+      '<h2>360° View <span class="demo-tag">DEMO</span></h2><img src="' + esc(p.gallery[0]) + '" alt="' + esc(p.name) + '">' +
+      '<p>This is a demo placeholder for a 360° view of the <strong>' + esc(p.name) + '</strong>. A full rotating view is not available yet — the photo above is the frame’s catalog photo.</p>' +
+      '<p class="demo-note">No drag-to-rotate viewer here yet.</p>';
+    document.getElementById('view360Overlay').classList.add('open');
+  }
+  function close360() {
+    var o = document.getElementById('view360Overlay');
+    if (o) o.classList.remove('open');
   }
   function similarFrames(p) {
     var others = PRODUCTS.filter(function (x) { return x.sku !== p.sku; });
@@ -473,54 +755,32 @@
     if (!sim.length) return '';
     return '<h3 style="margin-top:1.6rem">Similar frames</h3><p class="section-sub">Same shape first, then the same category.</p>' + gridHTML(sim);
   }
-  function stickyBarHTML(p, total) {
-    return '<div class="sticky-bar" id="stickyBar"><div class="sticky-info"><strong>' + esc(p.name) + '</strong>' +
-      '<span class="sticky-price">' + fmt(total) + ' · Gold ' + fmt(Math.round(total * 0.75)) + '</span></div>' +
-      '<div class="qty-stepper"><button data-action="sticky-qty" data-delta="-1" aria-label="Decrease quantity">−</button><span id="stickyQty">' + pdp.qty + '</span><button data-action="sticky-qty" data-delta="1" aria-label="Increase quantity">+</button></div>' +
-      '<button class="btn" data-action="sticky-add-cart">Add to Cart</button>' +
-      '<button class="btn ghost" data-action="sticky-buy-frame">Buy Frame Only</button></div>';
+  function pdpAccordion(title, bodyHTML, open) {
+    return '<div class="acc' + (open ? ' open' : '') + '"><button class="acc-head" data-action="acc-toggle"><span>' + title + '</span><span class="acc-icon">' + (open ? '−' : '+') + '</span></button><div class="acc-body">' + bodyHTML + '</div></div>';
   }
   function viewProduct(sku) {
     var p = bySku(sku);
     if (!p) return '<section class="wrap"><div class="empty"><h3>Frame not found</h3><p><a href="#/shop">Back to the shop</a></p></div></section>';
     if (pdp.sku !== sku) pdp = { sku: sku, variant: 0, mode: 'complete', lens: 0, qty: 1, powerType: 'power', powerChoice: 'later', reSPH: '-2.00', leSPH: '-2.00', samePower: true, addCyl: false, reCYL: '-1.00', reAXIS: '90', leCYL: '-1.00', leAXIS: '90', rxFileName: '' };
     var v = p.variants[pdp.variant] || p.variants[0];
-    var lens = LENS_PACKAGES[pdp.lens];
-    var framePrice = p.price;
-    var total = pdp.mode === 'complete' ? framePrice + lens.price : framePrice;
     var off = offPct(p);
+    var band = sizeBand(p);
+    var wished = isWished(p.sku);
     var stockHtml = p.stock <= 5
       ? '<p class="stock low">Only ' + p.stock + ' left — low stock</p>'
       : '<p class="stock">In stock (' + p.stock + ' available)</p>';
-    return '<section class="wrap"><p><a href="#/shop">← Back to shop</a></p><div class="pdp">' +
-      '<div><div class="pdp-img"><img src="' + esc(p.gallery[0]) + '" alt="' + esc(p.name) + '"></div>' +
-      '<p class="demo-note">Product photo from the EyeKart catalog. Real SpexLenz photos to be added later.</p></div>' +
-      '<div><p class="card-meta">' + esc(p.collection) + ' · ' + esc(p.sku) + '</p><h1>' + esc(p.name) + '</h1>' +
-      '<p>' + esc(p.description) + '</p>' +
-      '<div class="price-row"><span class="price" style="font-size:1.5rem">' + fmt(total) + '</span>' +
-      (pdp.mode === 'complete' && p.compareAtPrice ? '<span class="compare">' + fmt(p.compareAtPrice + lens.price) + '</span>' : (p.compareAtPrice ? '<span class="compare">' + fmt(p.compareAtPrice) + '</span>' : '')) +
-      (off ? '<span class="badge-off" style="position:static">' + off + '% OFF</span>' : '') + '</div>' +
-      '<p class="gold-price">Gold member price: ' + fmt(Math.round(total * 0.75)) + ' — save ' + fmt(total - Math.round(total * 0.75)) + '</p>' +
-      '<p class="demo-note">Frame price only unless Complete Glasses is chosen. Lens prices below are demo prices.</p>' +
-      stockHtml + '<p>Expected delivery: <strong>' + deliveryDate() + '</strong> (Nairobi)</p>' +
-      '<p>Size: <strong>Size ' + sizeBandLabel(sizeBand(p)) + '</strong> · <a href="#/size-guide">how sizes work →</a></p>' +
-      '<h3>Colour: ' + esc(v.name) + '</h3><div class="swatches">' + p.variants.map(function (vv, i) {
-        return '<button class="swatch' + (i === pdp.variant ? ' active' : '') + '" style="background:' + esc(vv.colorHex) + '" title="' + esc(vv.name) + '" aria-label="' + esc(vv.name) + '" data-action="variant" data-i="' + i + '"></button>';
-      }).join('') + '</div>' +
-      lensConfigHTML(p) +
-      '<div class="pdp-actions"><div class="qty-stepper"><button data-action="pdp-qty" data-delta="-1" aria-label="Decrease quantity">−</button><span id="pdpQty">' + pdp.qty + '</span><button data-action="pdp-qty" data-delta="1" aria-label="Increase quantity">+</button></div>' +
-      '<button class="btn" id="pdpAddBtn" data-action="pdp-add-cart">Add to Cart — ' + fmt(total * pdp.qty) + '</button>' +
-      '<a class="btn ghost" href="#/tryon?sku=' + p.sku + '">Try On This Frame</a>' +
-      '<button class="btn ghost" data-action="try-home" data-sku="' + p.sku + '">🏠 Try at Home</button>' +
-      '<button class="btn ghost wish-btn-inline' + (isWished(p.sku) ? ' active' : '') + '" data-action="wish" data-sku="' + p.sku + '" aria-label="' + (isWished(p.sku) ? 'Remove from wishlist' : 'Save to wishlist') + '" aria-pressed="' + isWished(p.sku) + '">♥ Save</button></div>' +
-      '<div class="gold-box"><strong>Gold member?</strong> ' + (isGold()
-        ? 'You are a Gold member — your member price is already shown above.'
-        : 'Members pay ' + fmt(Math.round(total * 0.75)) + ' for this pair. <a href="#/gold">Join Gold — KSh 500/year</a>') + '</div>' +
-      '<h3 style="margin-top:1.2rem">Product details</h3><table class="spec-table">' +
+    var gallery = p.gallery.map(function (src, i) {
+      return '<div class="pdp-gal-img" data-gal-i="' + i + '"><img src="' + esc(src) + '" alt="' + esc(p.name) + ' — photo ' + (i + 1) + '"></div>';
+    }).join('');
+    var deliveryBody = '<p>Expected delivery: <strong>' + deliveryDate() + '</strong> (Nairobi — about 3 days after ordering).</p>' +
+      '<p>Delivery is FREE for Gold members on eligible orders. This is a demo estimate — no real orders are placed in this storefront.</p>' +
+      '<p>Prefer to collect? Store pickup in Nairobi is free. Every frame also gets a free repair check in store.</p>' +
+      '<p><a href="#/stores">Visit our Nairobi store →</a> · <a href="#/services">Try at Home →</a></p>';
+    var detailsBody = '<table class="spec-table">' +
       '<tr><th>Model Code / SKU</th><td>' + esc(p.sku) + (v.skuSuffix ? v.skuSuffix : '') + '</td></tr>' +
       '<tr><th>Frame Type</th><td>' + esc(p.frameType) + '</td></tr>' +
       '<tr><th>Shape</th><td>' + esc(p.shape) + '</td></tr>' +
-      '<tr><th>Frame Size</th><td>' + frontWidth(p) + ' mm front width · ' + fitLabel(p) + ' · Size ' + sizeBandLabel(sizeBand(p)) + '</td></tr>' +
+      '<tr><th>Frame Size</th><td>' + frontWidth(p) + ' mm front width · ' + fitLabel(p) + ' · Size ' + sizeBandLabel(band) + '</td></tr>' +
       '<tr><th>Material</th><td>' + esc(p.material) + '</td></tr>' +
       '<tr><th>Frame Size (E-B-T)</th><td>' + esc(p.dimensions) + ' (lens □ bridge – temple)</td></tr>' +
       '<tr><th>Bridge</th><td>' + p.bridge + ' mm</td></tr>' +
@@ -530,12 +790,85 @@
       '<tr><th>Prescription (RXable)</th><td>Yes</td></tr>' +
       '<tr><th>Gender</th><td>' + esc(p.gender) + '</td></tr>' +
       '<tr><th>Collection</th><td>' + esc(p.collection) + '</td></tr></table>' +
-      '<h3 style="margin-top:1.2rem">Which lenses fit this frame</h3>' +
+      '<h3 style="margin-top:1rem">Which lenses fit this frame</h3>' +
       '<p class="demo-note">The lens types this frame can take, from the catalog. A free eye test can confirm what suits your eyes — this page is not medical advice.</p>' +
-      '<ul class="lens-list">' + p.lensCompatibility.map(function (c) { return '<li><strong>' + esc(lensLabel(c)) + '</strong> — ' + esc(LENS_NOTES[c] || 'Ask our store team about this lens type.') + '</li>'; }).join('') + '</ul>' +
-      '<p><a href="#/size-guide">How sizes work — E-B-T and fit, in plain words →</a></p>' +
+      '<ul class="lens-list">' + p.lensCompatibility.map(function (c) { return '<li><strong>' + esc(lensLabel(c)) + '</strong> — ' + esc(LENS_NOTES[c] || 'Ask our store team about this lens type.') + '</li>'; }).join('') + '</ul>';
+    var reviewsBody = '<p><span class="demo-tag">DEMO</span> These are demo example reviews, not real customer reviews.</p><div class="review-grid">' +
+      DEMO_REVIEWS.slice(0, 3).map(function (r) {
+        return '<div class="review"><div class="stars">' + '★'.repeat(r.stars) + '☆'.repeat(5 - r.stars) + '</div><p>' + esc(r.text) + '</p><footer>' + esc(r.name) + '</footer></div>';
+      }).join('') + '</div>';
+    var faqBody = '<p><strong>Can I get lenses with this frame?</strong><br>Yes — tap “Select Lenses” above and pick a lens package and your power.</p>' +
+      '<p><strong>How do I know the size fits?</strong><br>Check the E-B-T numbers in Product Details above, or see the <a href="#/size-guide">Size Guide</a> — S is a lens under 50 mm, M 50–51, L 52–53, XL 54 mm or more.</p>' +
+      '<p><strong>Can I try it on first?</strong><br>Yes — use the “Try on” button on the photos, or add it to a <a href="#/services">Try at Home</a> list.</p>' +
+      '<p><strong>What if it does not fit?</strong><br>This is a demo storefront, so there is no real returns process yet. The plan is a 7-day return window on unworn frames.</p>';
+    return '<section class="wrap"><p><a href="#/shop">← Back to shop</a></p><div class="pdp-v4">' +
+      '<div class="pdp-gallery"><p class="gal-counter" id="galCounter">image 1 of ' + p.gallery.length + '</p>' + gallery +
+      '<div class="gal-pills"><button class="gal-pill" data-action="tryon-product" data-sku="' + p.sku + '">Try on</button>' +
+      '<button class="gal-pill" data-action="view-360" data-sku="' + p.sku + '">360° View</button></div>' +
+      '<p class="demo-note">Product photo from the EyeKart catalog. Real SpexLenz photos to be added later.</p></div>' +
+      '<div class="pdp-info">' +
+      '<button class="pdp-wish' + (wished ? ' active' : '') + '" data-action="wish" data-sku="' + p.sku + '" aria-label="' + (wished ? 'Remove from wishlist' : 'Save to wishlist') + '" aria-pressed="' + wished + '">♥</button>' +
+      '<p class="card-meta">' + esc(p.category) + ' · ' + esc(p.collection) + ' · ' + esc(p.sku) + '</p><h1>' + esc(p.name) + '</h1>' +
+      '<p>' + esc(p.description) + '</p>' +
+      '<div class="price-row"><span class="price" style="font-size:1.5rem">' + fmt(p.price) + '</span>' +
+      (p.compareAtPrice ? '<span class="compare">' + fmt(p.compareAtPrice) + '</span>' : '') +
+      (off ? '<span class="badge-off" style="position:static">' + off + '% OFF</span>' : '') + '</div>' +
+      '<p class="gold-price">Gold member price: ' + fmt(goldPrice(p)) + ' — save ' + fmt(p.price - goldPrice(p)) + '</p>' +
+      '<p class="demo-note">' + (isGold() ? 'You are a Gold member — your member price is shown above.' : 'Save 25% with Gold on this frame. <a href="#/gold">Join Gold — KSh 500/year</a>') + '</p>' +
+      stockHtml + '<p>Expected delivery: <strong>' + deliveryDate() + '</strong> (Nairobi)</p>' +
+      '<h3>Colour: ' + esc(v.name) + '</h3><div class="colour-thumbs">' + p.variants.map(function (vv, i) {
+        return '<button class="colour-thumb' + (i === pdp.variant ? ' selected' : '') + '" data-action="variant" data-i="' + i + '" aria-label="' + esc(vv.name) + '"><img src="' + esc(p.gallery[0]) + '" alt="' + esc(vv.name) + '"><small>' + esc(vv.name) + '</small></button>';
+      }).join('') + '</div>' +
+      '<h3>Frame size <a href="#/size-guide" class="size-guide-link">Size guide →</a></h3>' +
+      '<div class="size-pills">' + ['S', 'M', 'L', 'XL'].map(function (b) {
+        return '<button class="size-pill' + (b === band ? ' active' : '') + '" data-action="size-pill" data-size="' + b + '" title="' + esc(sizeBandLabel(b)) + '">' + b + '</button>';
+      }).join('') + '</div>' +
+      '<p class="card-meta">This frame is size ' + sizeBandLabel(band) + ' (' + p.lensWidth + ' mm lens). Tap another size to shop frames in that size.</p>' +
+      '<div class="benefits-strip"><span>⌂ Store pickup — free in Nairobi</span><span>↩ 7-day return window</span><span>✓ 1-year warranty</span></div>' +
+      '<button class="btn black block" data-action="lens-open">Select Lenses</button>' +
+      '<p style="margin-top:.6rem"><button class="link-btn" data-action="try-home" data-sku="' + p.sku + '">🏠 Try at Home — add to trial list</button></p>' +
+      '</div></div>' +
+      '<div class="pdp-accordions">' +
+      pdpAccordion('Delivery &amp; Services', deliveryBody, true) +
+      pdpAccordion('Product Details', detailsBody, false) +
+      pdpAccordion('Rating &amp; Reviews', reviewsBody, false) +
+      pdpAccordion('FAQ', faqBody, false) +
+      '</div>' +
       similarHTML(p) +
-      '</div></div>' + stickyBarHTML(p, total) + '</section>';
+      '</section>';
+  }
+  function viewCart() {
+    var t = cartTotals();
+    var head = '<section class="wrap"><h1 class="section-title">Your cart</h1>';
+    if (lastOrderRef) {
+      head += '<div class="confirm-box"><strong>Demo order placed — ' + esc(lastOrderRef) + '.</strong><br>No payment was taken and no real order exists. Thank you for trying SpexLenz!</div>';
+      lastOrderRef = null;
+    }
+    if (!t.cart.length) return head + '<div class="empty"><h3>Your cart is empty</h3><p><a class="btn" href="#/shop">Browse frames →</a></p></div></section>';
+    var items = t.cart.map(function (i) {
+      var p = bySku(i.sku);
+      return '<div class="cart-page-item"><img src="' + esc(p ? p.gallery[0] : '') + '" alt="' + esc(p ? p.name : i.sku) + '">' +
+        '<div class="cart-page-main"><a href="#/product/' + i.sku + '"><strong>' + esc(p ? p.name : i.sku) + '</strong></a>' +
+        '<p class="card-meta">' + esc(i.variant) + ' · ' + (i.mode === 'complete' ? 'Complete Glasses' : 'Frame Only') + (i.lens ? ' · ' + esc(i.lens) : '') + '</p>' +
+        (i.power ? '<p class="card-meta">👁 ' + esc(i.power) + '</p>' : '') +
+        '<div class="qty"><button data-action="qty" data-key="' + esc(i.key) + '" data-delta="-1" aria-label="Decrease quantity">−</button><span>' + i.qty + '</span><button data-action="qty" data-key="' + esc(i.key) + '" data-delta="1" aria-label="Increase quantity">+</button>' +
+        '<button class="link-btn" data-action="remove" data-key="' + esc(i.key) + '">Remove</button></div></div>' +
+        '<strong>' + fmt((i.framePrice + i.lensPrice) * i.qty) + '</strong></div>';
+    }).join('');
+    var goldSave = t.sub - t.goldTotal;
+    var upsell = isGold()
+      ? '<div class="info-card gold-upsell"><h3>✓ You are a Gold member</h3><p>Your member prices are already applied — you save <strong>' + fmt(goldSave) + '</strong> on this order.</p></div>'
+      : '<div class="info-card gold-upsell"><h3>SpexLenz Gold — save ' + fmt(goldSave) + ' on this order</h3><p>Members pay 25% less on frames. Join Gold for KSh 500 a year and this order drops to <strong>' + fmt(t.goldTotal) + '</strong>.</p><p><button class="btn gold" data-action="gold-join">Join Gold — KSh 500/year (demo)</button></p><p class="demo-note">Demo join — no payment is taken.</p></div>';
+    var total = isGold() ? t.goldTotal : t.sub;
+    var bill = '<div class="info-card cart-bill"><details class="bill-details"><summary>Bill details</summary>' +
+      '<div class="totals"><div><span>Subtotal</span><strong>' + fmt(t.sub) + '</strong></div>' +
+      '<div><span>Gold savings' + (isGold() ? '' : ' (members)') + '</span><span>' + (isGold() ? '− ' + fmt(goldSave) : 'Join Gold to save ' + fmt(goldSave)) + '</span></div>' +
+      '<div><span>Delivery</span><span>FREE <span class="demo-tag">DEMO</span></span></div>' +
+      '<div class="grand"><span>Total</span><span>' + fmt(total) + '</span></div></div></details>' +
+      '<p style="margin:1rem 0 .5rem"><button class="btn black block" data-action="checkout">Checkout — ' + fmt(total) + '</button></p>' +
+      '<p class="demo-note">Demo checkout: no payment is taken, no order is placed.</p></div>';
+    return head + '<p class="section-sub">' + t.cart.length + ' item' + (t.cart.length === 1 ? '' : 's') + ' · Prices in KSh</p>' +
+      '<div class="cart-page-layout"><div><div class="cart-page-items">' + items + '</div>' + upsell + '</div>' + bill + '</div></section>';
   }
 
   function viewGold() {
@@ -870,16 +1203,19 @@
     var goldTotal = cart.reduce(function (a, i) { return a + (Math.round(i.framePrice * 0.75) + i.lensPrice) * i.qty; }, 0);
     return { cart: cart, sub: sub, goldTotal: goldTotal };
   }
+  var lastOrderRef = null;
   function renderCart() {
     var t = cartTotals();
     var box = document.getElementById('cartItems');
     var foot = document.getElementById('cartFoot');
+    var confirmHtml = '';
+    if (lastOrderRef) { confirmHtml = '<div class="confirm-box"><strong>Demo order placed — ' + esc(lastOrderRef) + '.</strong><br>No payment was taken and no real order exists. Thank you for trying SpexLenz!</div>'; lastOrderRef = null; }
     if (!t.cart.length) {
-      box.innerHTML = '<div class="empty"><h3>Your cart is empty</h3><p><a href="#/shop">Browse frames →</a></p></div>';
+      box.innerHTML = confirmHtml + '<div class="empty"><h3>Your cart is empty</h3><p><a href="#/shop">Browse frames →</a></p></div>';
       foot.innerHTML = '';
       return;
     }
-    box.innerHTML = t.cart.map(function (i) {
+    box.innerHTML = confirmHtml + t.cart.map(function (i) {
       var p = bySku(i.sku);
       return '<div class="cart-item"><img src="' + esc(p ? p.gallery[0] : '') + '" alt="' + esc(i.sku) + '">' +
         '<div style="flex:1"><strong>' + esc(p ? p.name : i.sku) + '</strong><br><small style="color:var(--muted)">' + esc(i.variant) + ' · ' + (i.mode === 'complete' ? 'Complete Glasses' : 'Frame Only') + (i.lens ? ' · ' + esc(i.lens) : '') + '</small>' +
@@ -894,7 +1230,7 @@
       '<div class="grand"><span>Total</span><span>' + fmt(isGold() ? t.goldTotal : t.sub) + '</span></div></div>' +
       '<p style="margin:.8rem 0"><button class="btn block" data-action="checkout">Demo Checkout — No Payment Taken</button></p>' +
       '<p class="demo-note">Demo checkout: no payment is taken, no order is placed. This just shows the confirmation.</p>' +
-      '<div id="checkoutMsg"></div>';
+      '';
   }
   function openCart() { renderCart(); document.getElementById('cartDrawer').classList.add('open'); document.getElementById('drawerOverlay').classList.add('open'); }
   function closeCart() { document.getElementById('cartDrawer').classList.remove('open'); document.getElementById('drawerOverlay').classList.remove('open'); }
@@ -921,10 +1257,16 @@
     var path = hash.slice(2).split('?')[0];
     if (path !== 'tryon' && tryon.cam) stopCamera();
     closeSearchOverlay();
+    closeMega();
+    closeLensDrawer();
+    closeFilterDrawer();
+    closeConfirm();
+    close360();
     var q = parseQuery(hash);
     var html = '';
     if (path === '' || path === '/') html = viewHome();
     else if (path === 'shop') html = viewShop(q);
+    else if (path === 'cart') html = viewCart();
     else if (path.indexOf('product/') === 0) html = viewProduct(path.slice(8));
     else if (path === 'gold') html = viewGold();
     else if (path === 'book') html = viewBook();
@@ -938,57 +1280,47 @@
     else if (path === 'stores') html = viewStores();
     else html = viewHome();
     view.innerHTML = html;
-    document.getElementById('marqueeTrack').innerHTML = marqueeHTML();
+    document.body.classList.toggle('is-home', path === '' || path === '/');
+    updateHeader();
     updateWishCount();
     bindTilt();
     bindView();
     window.scrollTo(0, 0);
+    if (helpPending) {
+      helpPending = false;
+      var faq = document.getElementById('homeFaq');
+      if (faq) faq.scrollIntoView();
+    }
   }
 
   function bindView() {
-    var sort = document.getElementById('sortSelect');
-    if (sort) sort.addEventListener('change', function () { var q = parseQuery(location.hash); q.sort = sort.value; location.hash = shopUrl(q); });
-    var ss = document.getElementById('shopSearch');
-    if (ss) ss.addEventListener('input', function () {
-      var q = parseQuery(location.hash); q.q = ss.value;
-      renderShopGrid(q);
-    });
-    view.querySelectorAll('[data-shop-link]').forEach(function (el) {
-      el.addEventListener('change', function () { location.hash = el.getAttribute('data-shop-link'); });
-    });
-    /* Sidebar facet checkboxes: toggle one comma-separated value, keep the rest */
-    view.querySelectorAll('[data-facet]').forEach(function (el) {
-      el.addEventListener('change', function () {
-        var q = parseQuery(location.hash);
-        var facet = el.getAttribute('data-facet');
-        var val = el.getAttribute('data-value');
-        var cur = q[facet] ? String(q[facet]).split(',').filter(Boolean) : [];
-        var i = cur.indexOf(val);
-        if (el.checked && i === -1) cur.push(val);
-        if (!el.checked && i !== -1) cur.splice(i, 1);
-        if (cur.length) q[facet] = cur.join(','); else delete q[facet];
-        location.hash = shopUrl(q);
-      });
-    });
-    /* Price slider: live label while dragging, apply on release */
-    var pr = document.getElementById('priceRange');
-    if (pr) {
-      var pl = document.getElementById('priceRangeLabel');
-      pr.addEventListener('input', function () { if (pl) pl.textContent = 'Up to ' + fmt(Number(pr.value)); });
-      pr.addEventListener('change', function () {
-        var q = parseQuery(location.hash);
-        if (Number(pr.value) >= PRICE_MAX) delete q.maxPrice; else q.maxPrice = pr.value;
-        location.hash = shopUrl(q);
-      });
+    /* Shape scroller arrows: scroll ~1 tile, disable at the ends */
+    var sc = document.getElementById('shapeScroller');
+    if (sc) {
+      var updateArrows = function () {
+        var prev = document.getElementById('shapePrev'), next = document.getElementById('shapeNext');
+        if (prev) prev.disabled = sc.scrollLeft <= 0;
+        if (next) next.disabled = sc.scrollLeft + sc.clientWidth >= sc.scrollWidth - 2;
+      };
+      sc.addEventListener('scroll', updateArrows);
+      updateArrows();
     }
-    /* Sticky product bar: hide it while the main buy buttons are on screen */
-    var sticky = document.getElementById('stickyBar');
-    var buyBox = view.querySelector('.pdp-actions');
-    if (sticky && buyBox && 'IntersectionObserver' in window) {
-      var io = new IntersectionObserver(function (entries) {
-        entries.forEach(function (en) { sticky.classList.toggle('sticky-hidden', en.isIntersecting); });
-      }, { threshold: 0.15 });
-      io.observe(buyBox);
+    var fo = document.getElementById('filterOverlay');
+    if (fo) fo.addEventListener('click', closeFilterDrawer);
+    /* PDP gallery counter: which stacked photo is in view */
+    var galImgs = view.querySelectorAll('.pdp-gal-img');
+    var galCounter = document.getElementById('galCounter');
+    if (galImgs.length && galCounter && 'IntersectionObserver' in window) {
+      var galTotal = galImgs.length;
+      var gio = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+          if (en.isIntersecting) {
+            var idx = Number(en.target.getAttribute('data-gal-i')) || 0;
+            galCounter.textContent = 'image ' + (idx + 1) + ' of ' + galTotal;
+          }
+        });
+      }, { rootMargin: '-40% 0px -40% 0px' });
+      galImgs.forEach(function (el) { gio.observe(el); });
     }
     var bf = document.getElementById('bookForm');
     if (bf) bf.addEventListener('submit', function (e) {
@@ -1054,34 +1386,6 @@
         ov.addEventListener('pointerup', up);
       });
     }
-    // Lens configurator power fields (product page, step 3)
-    view.querySelectorAll('[data-power-field]').forEach(function (el) {
-      el.addEventListener('change', function () {
-        var f = el.getAttribute('data-power-field');
-        if (f === 'samePower') {
-          pdp.samePower = el.checked;
-          if (pdp.samePower) pdp.leSPH = pdp.reSPH;
-          render();
-        } else if (f === 'addCyl') {
-          pdp.addCyl = el.checked;
-          var cf = document.getElementById('cylFields');
-          if (cf) cf.style.display = pdp.addCyl ? '' : 'none';
-        } else if (f === 'reAXIS') {
-          pdp.reAXIS = String(Math.max(0, Math.min(180, Number(el.value) || 0)));
-        } else {
-          pdp[f] = el.value;
-          if (f === 'reSPH' && pdp.samePower) pdp.leSPH = el.value;
-        }
-      });
-    });
-    var rx = document.getElementById('rxFile');
-    if (rx) rx.addEventListener('change', function () {
-      var f = rx.files && rx.files[0];
-      if (!f) return;
-      pdp.rxFileName = f.name;
-      render();
-      toast('Prescription attached: ' + f.name + ' (demo — stays in your browser)');
-    });
     // Home trial request form (services page)
     var tf = document.getElementById('trialForm');
     if (tf) tf.addEventListener('submit', function (e) {
@@ -1110,6 +1414,8 @@
   /* ---------- global clicks ---------- */
   document.addEventListener('click', function (e) {
     var t = e.target.closest('[data-action]');
+    var sm = document.getElementById('sortMenu');
+    if (sm && !e.target.closest('.sort-wrap')) sm.classList.remove('open');
     // Card click (but not on its inner buttons)
     var card = e.target.closest('.card[data-sku]');
     if (card && !t) { location.hash = '#/product/' + card.getAttribute('data-sku'); return; }
@@ -1120,15 +1426,7 @@
     else if (a === 'tryon-product') { e.stopPropagation(); location.hash = '#/tryon?sku=' + sku; }
     else if (a === 'filter-shape') { location.hash = shopUrl({ cat: 'all', shape: t.getAttribute('data-shape') }); }
     else if (a === 'variant') { pdp.variant = Number(t.getAttribute('data-i')); render(); }
-    else if (a === 'mode') { pdp.mode = t.getAttribute('data-mode'); render(); }
-    else if (a === 'power-type') {
-      pdp.powerType = t.getAttribute('data-value');
-      pdp.mode = pdp.powerType === 'frame' ? 'frame' : 'complete';
-      render();
-    }
-    else if (a === 'power-choice') { pdp.powerChoice = t.getAttribute('data-value'); render(); }
-    else if (a === 'lens') { pdp.lens = Number(t.getAttribute('data-i')); render(); }
-    else if (a === 'pdp-add-cart') { addToCart(pdp.sku, { variant: pdp.variant, mode: pdp.mode, lens: pdp.lens, qty: pdp.qty, powerType: pdp.powerType, power: powerSummary() }); }
+    else if (a === 'power-choice') { pdp.powerChoice = t.getAttribute('data-value'); renderLensDrawer(); }
     else if (a === 'try-home') { e.stopPropagation(); addToTrial(sku); if ((location.hash || '#/').indexOf('#/services') === 0) render(); }
     else if (a === 'trial-remove') { saveTrial(loadTrial().filter(function (s) { return s !== sku; })); toast('Removed from your home trial list'); render(); }
     else if (a === 'cam-start') { startCamera(); }
@@ -1136,13 +1434,6 @@
     else if (a === 'cam-cancel') { stopCamera(); render(); }
     else if (a === 'recent-search') { doOverlaySearch(t.getAttribute('data-q')); }
     else if (a === 'clear-recent') { localStorage.removeItem('spexlenz-recent-searches'); renderSearchRecent(); }
-    else if (a === 'pdp-qty' || a === 'sticky-qty') {
-      var stock = (bySku(pdp.sku) || {}).stock || 99;
-      pdp.qty = Math.max(1, Math.min(stock, pdp.qty + Number(t.getAttribute('data-delta'))));
-      updatePdpQtyUI();
-    }
-    else if (a === 'sticky-add-cart') { addToCart(pdp.sku, { variant: pdp.variant, mode: pdp.mode, lens: pdp.lens, qty: pdp.qty, powerType: pdp.powerType, power: powerSummary() }); }
-    else if (a === 'sticky-buy-frame') { addToCart(pdp.sku, { variant: pdp.variant, mode: 'frame', qty: pdp.qty, powerType: 'frame', power: 'Frame Only — no lenses' }); }
     else if (a === 'wish') {
       e.stopPropagation();
       toggleWish(sku);
@@ -1153,6 +1444,7 @@
           b.classList.toggle('active', on);
           b.setAttribute('aria-pressed', on);
           b.setAttribute('aria-label', on ? 'Remove from wishlist' : 'Save to wishlist');
+          if (b.classList.contains('wish-strip')) b.innerHTML = '<span class="wish-strip-heart">♥</span> ' + (on ? 'Saved' : 'Save to wishlist');
         });
       }
     }
@@ -1166,6 +1458,8 @@
         var nm = wrap.querySelector('.card-variant-name');
         var pv = bySku(sku);
         if (nm && pv) nm.textContent = pv.variants[cardVariant[sku]].name;
+        var cimg = wrap.querySelector('.card-img-wrap img, .list-img img');
+        if (cimg && pv && pv.gallery[cardVariant[sku]]) cimg.src = pv.gallery[cardVariant[sku]];
       }
     }
     else if (a === 'shop-view') { var qv = parseQuery(location.hash); qv.view = t.getAttribute('data-view'); location.hash = shopUrl(qv); }
@@ -1174,27 +1468,152 @@
     else if (a === 'finder-reset') { finder = { step: 1, face: null, purpose: null, budget: null, fit: null }; render(); }
     else if (a === 'qty') {
       var cart = loadCart(); var line = cart.find(function (i) { return i.key === t.getAttribute('data-key'); });
-      if (line) { line.qty += Number(t.getAttribute('data-delta')); if (line.qty <= 0) cart = cart.filter(function (i) { return i !== line; }); saveCart(cart); renderCart(); }
+      if (line) { line.qty += Number(t.getAttribute('data-delta')); if (line.qty <= 0) cart = cart.filter(function (i) { return i !== line; }); saveCart(cart); if ((location.hash || '#/').indexOf('#/cart') === 0) render(); else renderCart(); }
     }
-    else if (a === 'remove') { saveCart(loadCart().filter(function (i) { return i.key !== t.getAttribute('data-key'); })); renderCart(); }
+    else if (a === 'remove') { openConfirmRemove(t.getAttribute('data-key')); }
     else if (a === 'checkout') {
-      var msg = document.getElementById('checkoutMsg');
       var ref = 'SPX-ORD-' + Math.floor(1000 + Math.random() * 9000);
-      if (msg) msg.innerHTML = '<div class="confirm-box"><strong>Demo order placed — ' + ref + '.</strong><br>No payment was taken and no real order exists. Thank you for trying SpexLenz!</div>';
-      saveCart([]); renderCart();
-      var m2 = document.getElementById('checkoutMsg');
-      if (m2) m2.innerHTML = '<div class="confirm-box"><strong>Demo order placed — ' + ref + '.</strong><br>No payment was taken and no real order exists. Thank you for trying SpexLenz!</div>';
+      lastOrderRef = ref;
+      saveCart([]);
       toast('Demo order placed — no payment taken');
+      if ((location.hash || '#/').indexOf('#/cart') === 0) render();
+      else openCart();
     }
     else if (a === 'gold-join') { localStorage.setItem('spexlenz-gold', 'yes'); toast('Welcome to SpexLenz Gold (demo)'); render(); }
     else if (a === 'gold-leave') { localStorage.removeItem('spexlenz-gold'); toast('Gold membership removed (demo)'); render(); }
     else if (a === 'tryon-select') { tryon.sku = sku; render(); }
     else if (a === 'tryon-add-cart') { addToCart(tryon.sku, {}); }
     else if (a === 'clear-photo') { try { sessionStorage.removeItem('spexlenz-tryon-photo'); } catch (err) {} tryon.photo = null; render(); }
+    else if (a === 'hero-prev') { heroIdx = (heroIdx + HERO_SLIDES.length - 1) % HERO_SLIDES.length; render(); }
+    else if (a === 'hero-next') { heroIdx = (heroIdx + 1) % HERO_SLIDES.length; render(); }
+    else if (a === 'hero-pause') {
+      /* No auto-advance exists, so pause/play controls the slow Ken Burns zoom. */
+      heroPaused = !heroPaused;
+      var hc = document.getElementById('heroCarousel');
+      if (hc) hc.classList.toggle('kb-paused', heroPaused);
+      t.textContent = heroPaused ? '▶ Play' : '❚❚ Pause';
+      t.setAttribute('aria-pressed', String(heroPaused));
+    }
+    else if (a === 'home-tab') {
+      /* Instant swap, no full re-render (keeps the scroll position). */
+      homeTab = t.getAttribute('data-tab');
+      document.querySelectorAll('.home-tab').forEach(function (b) {
+        var on = b.getAttribute('data-tab') === homeTab;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', String(on));
+      });
+      var body = document.getElementById('catTabBody');
+      if (body) body.innerHTML = homeTabContent(homeTab);
+    }
+    else if (a === 'shape-scroll') {
+      var scEl = document.getElementById('shapeScroller');
+      if (scEl) scEl.scrollBy({ left: Number(t.getAttribute('data-dir')) * 170, behavior: 'auto' });
+    }
+    else if (a === 'mega-tab') { renderMegaLinks(t.getAttribute('data-group')); }
+    else if (a === 'open-filters') { openFilterDrawer(); }
+    else if (a === 'close-filters') { closeFilterDrawer(); }
+    else if (a === 'filter-acc') {
+      var grp = t.closest('.facc'); var g = t.getAttribute('data-group');
+      filterOpen[g] = !filterOpen[g];
+      if (grp) { grp.classList.toggle('open', filterOpen[g]); var fi = grp.querySelector('.facc-icon'); if (fi) fi.textContent = filterOpen[g] ? '−' : '+'; }
+    }
+    else if (a === 'draft-pick') { shopDraft[t.getAttribute('data-facet')] = t.getAttribute('data-value'); renderFilterDrawer(); }
+    else if (a === 'draft-toggle') {
+      var df = t.getAttribute('data-facet'), dv = t.getAttribute('data-value');
+      var darr = shopDraft[df]; var di = darr.indexOf(dv);
+      if (di === -1) darr.push(dv); else darr.splice(di, 1);
+      renderFilterDrawer();
+    }
+    else if (a === 'apply-filters') {
+      var aq = parseQuery(location.hash);
+      var setOrDel = function (k, v, isAll) { if (v && !isAll) aq[k] = v; else delete aq[k]; };
+      setOrDel('cat', shopDraft.cat, shopDraft.cat === 'all');
+      setOrDel('shape', shopDraft.shape, shopDraft.shape === 'all');
+      setOrDel('gender', shopDraft.gender, shopDraft.gender === 'all');
+      [['type'], ['material'], ['color'], ['size']].forEach(function (pair) {
+        var fk = pair[0];
+        if (shopDraft[fk].length) aq[fk] = shopDraft[fk].join(','); else delete aq[fk];
+      });
+      if (shopDraft.maxPrice < PRICE_MAX) aq.maxPrice = String(shopDraft.maxPrice); else delete aq.maxPrice;
+      closeFilterDrawer();
+      location.hash = shopUrl(aq);
+    }
+    else if (a === 'reset-filters') {
+      shopDraft = { cat: 'all', shape: 'all', gender: 'all', type: [], material: [], color: [], size: [], maxPrice: PRICE_MAX };
+      renderFilterDrawer();
+    }
+    else if (a === 'sort-toggle') {
+      var sm2 = document.getElementById('sortMenu');
+      if (sm2) sm2.classList.toggle('open');
+    }
+    else if (a === 'sort-pick') { var sq = parseQuery(location.hash); sq.sort = t.getAttribute('data-sort'); location.hash = shopUrl(sq); }
+    else if (a === 'wish-only') { var wq = parseQuery(location.hash); if (wq.onlyWish) delete wq.onlyWish; else wq.onlyWish = '1'; location.hash = shopUrl(wq); }
+    else if (a === 'lens-open') { openLensDrawer(); }
+    else if (a === 'lens-close') { closeLensDrawer(); }
+    else if (a === 'lens-back') { if (lensDrawer.step > 1) { lensDrawer.step -= 1; renderLensDrawer(); } else closeLensDrawer(); }
+    else if (a === 'lens-type') {
+      var pt = t.getAttribute('data-value');
+      pdp.powerType = pt;
+      if (pt === 'frame') {
+        closeLensDrawer();
+        addToCart(pdp.sku, { variant: pdp.variant, mode: 'frame', qty: pdp.qty, powerType: 'frame', power: 'Frame Only — no lenses' });
+      } else {
+        pdp.mode = 'complete';
+        lensDrawer.step = 2;
+        renderLensDrawer();
+      }
+    }
+    else if (a === 'lens-filter') { lensDrawer.filter = t.getAttribute('data-filter'); renderLensDrawer(); }
+    else if (a === 'lens-pick') { pdp.lens = Number(t.getAttribute('data-i')); lensDrawer.step = 3; renderLensDrawer(); }
+    else if (a === 'lens-qty') {
+      var lstock = (bySku(pdp.sku) || {}).stock || 99;
+      pdp.qty = Math.max(1, Math.min(lstock, pdp.qty + Number(t.getAttribute('data-delta'))));
+      updateLensAddBtn();
+    }
+    else if (a === 'lens-add-cart') {
+      closeLensDrawer();
+      addToCart(pdp.sku, { variant: pdp.variant, mode: 'complete', lens: pdp.lens, qty: pdp.qty, powerType: pdp.powerType, power: powerSummary() });
+    }
+    else if (a === 'acc-toggle') {
+      var acc = t.closest('.acc');
+      if (acc) { acc.classList.toggle('open'); var ai = acc.querySelector('.acc-icon'); if (ai) ai.textContent = acc.classList.contains('open') ? '−' : '+'; }
+    }
+    else if (a === 'size-pill') { location.hash = '#/shop?size=' + t.getAttribute('data-size'); }
+    else if (a === 'view-360') { open360(sku); }
+    else if (a === 'close-360') { close360(); }
+    else if (a === 'confirm-remove') {
+      var rk = pendingRemoveKey;
+      closeConfirm();
+      if (rk) { saveCart(loadCart().filter(function (i) { return i.key !== rk; })); toast('Removed from cart', 'info'); }
+      if ((location.hash || '#/').indexOf('#/cart') === 0) render(); else renderCart();
+    }
+    else if (a === 'remove-to-wishlist') {
+      var wk = pendingRemoveKey;
+      var witem = wk ? loadCart().find(function (i) { return i.key === wk; }) : null;
+      closeConfirm();
+      if (witem) {
+        var w = loadWish();
+        if (w.indexOf(witem.sku) === -1) { w.push(witem.sku); saveWish(w); }
+        saveCart(loadCart().filter(function (i) { return i.key !== wk; }));
+        toast('Moved to wishlist', 'info');
+      }
+      if ((location.hash || '#/').indexOf('#/cart') === 0) render(); else renderCart();
+    }
+    else if (a === 'cancel-remove') { closeConfirm(); }
+
+    else if (a === 'help') {
+      if ((location.hash || '#/') === '#/' || location.hash === '') {
+        var f = document.getElementById('homeFaq');
+        if (f) f.scrollIntoView();
+      } else {
+        helpPending = true;
+        location.hash = '#/';
+      }
+    }
   });
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && e.target.classList && (e.target.classList.contains('card') || e.target.classList.contains('list-row'))) { location.hash = '#/product/' + e.target.getAttribute('data-sku'); }
-    if (e.key === 'Escape') { closeCart(); closeSearchOverlay(); }
+    if (e.key === 'Escape') { closeCart(); closeSearchOverlay(); closeMega(); closeLensDrawer(); closeFilterDrawer(); closeConfirm(); close360(); }
   });
 
   /* ---------- full-screen search overlay ---------- */
@@ -1240,8 +1659,7 @@
     if (!ov) return;
     ov.classList.add('open'); ov.setAttribute('aria-hidden', 'false');
     var inp = document.getElementById('overlaySearch');
-    var hs = document.getElementById('headerSearch');
-    if (inp) { inp.value = hs ? hs.value : ''; inp.focus(); }
+    if (inp) { inp.value = ''; inp.focus(); }
     renderSearchSuggest();
     renderSearchRecent();
   }
@@ -1259,16 +1677,76 @@
     else location.hash = shopUrl({ q: v });
   }
 
+  /* ---------- header: transparent over hero, solid after any scroll ---------- */
+  function updateHeader() {
+    var h = document.getElementById('siteHeader');
+    if (h) h.classList.toggle('scrolled', window.scrollY > 8);
+  }
+  window.addEventListener('scroll', updateHeader, { passive: true });
+
+  /* ---------- mega menu: hover to open, Escape / move away / X to close ---------- */
+  var MEGA_GROUPS = {
+    shop: [['Eyeglasses', '#/shop?cat=eyeglasses'], ['Sunglasses', '#/shop?cat=sunglasses'], ['Screen Glasses', '#/shop?cat=screen'], ['Kids', '#/shop?cat=kids'], ['All Frames', '#/shop'], ['My Wishlist', '#/wishlist']],
+    services: [['Book a Free Eye Test', '#/book'], ['Try at Home', '#/services'], ['Home Eye Test', '#/services'], ['Virtual Try-On', '#/tryon'], ['Our Stores', '#/stores']],
+    guides: [['Frame Finder', '#/finder'], ['Buying Guide', '#/buying-guide'], ['Size Guide', '#/size-guide'], ['Gold Membership', '#/gold'], ['About SpexLenz', '#/about']]
+  };
+  function renderMegaLinks(group) {
+    document.querySelectorAll('.mega-tab').forEach(function (b) {
+      var on = b.getAttribute('data-group') === group;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+    var box = document.getElementById('megaLinks');
+    if (box) box.innerHTML = (MEGA_GROUPS[group] || MEGA_GROUPS.shop).map(function (l) {
+      return '<a href="' + l[1] + '">' + l[0] + '</a>';
+    }).join('');
+  }
+  function openMega(group) {
+    renderMegaLinks(group || 'shop');
+    var ov = document.getElementById('megaOverlay');
+    if (!ov) return;
+    ov.classList.add('open'); ov.setAttribute('aria-hidden', 'false');
+    var h = document.getElementById('siteHeader');
+    if (h) h.classList.add('menu-open');
+  }
+  function closeMega() {
+    var ov = document.getElementById('megaOverlay');
+    if (!ov) return;
+    ov.classList.remove('open'); ov.setAttribute('aria-hidden', 'true');
+    var h = document.getElementById('siteHeader');
+    if (h) h.classList.remove('menu-open');
+  }
+  var megaCloseTimer = null;
+  function scheduleMegaClose() {
+    clearTimeout(megaCloseTimer);
+    megaCloseTimer = setTimeout(function () {
+      var ov = document.getElementById('megaOverlay');
+      var hovering = ov && ov.matches(':hover');
+      var header = document.getElementById('siteHeader');
+      if (!hovering && header && !header.matches(':hover')) closeMega();
+    }, 250);
+  }
+  document.getElementById('mainNav').addEventListener('mouseover', function (e) {
+    var link = e.target.closest && e.target.closest('a[data-mega]');
+    if (link) { clearTimeout(megaCloseTimer); openMega(link.getAttribute('data-mega')); }
+  });
+  document.getElementById('siteHeader').addEventListener('mouseleave', scheduleMegaClose);
+  document.getElementById('megaOverlay').addEventListener('mouseleave', scheduleMegaClose);
+  document.getElementById('megaOverlay').addEventListener('mouseover', function () { clearTimeout(megaCloseTimer); });
+  document.getElementById('megaOverlay').addEventListener('click', function (e) {
+    if (e.target === this) closeMega();
+    else if (e.target.closest && e.target.closest('a')) closeMega();
+  });
+  document.getElementById('closeMega').addEventListener('click', closeMega);
+
   /* ---------- header / footer ---------- */
-  document.getElementById('cartBtn').addEventListener('click', openCart);
+  document.getElementById('lensOverlay').addEventListener('click', closeLensDrawer);
+  document.getElementById('confirmOverlay').addEventListener('click', function (e) { if (e.target === this) closeConfirm(); });
+  document.getElementById('view360Overlay').addEventListener('click', function (e) { if (e.target === this) close360(); });
   document.getElementById('closeCart').addEventListener('click', closeCart);
   document.getElementById('drawerOverlay').addEventListener('click', closeCart);
   document.getElementById('menuBtn').addEventListener('click', function () { document.getElementById('mobileNav').classList.toggle('open'); });
   document.getElementById('mobileNav').addEventListener('click', function (e) { if (e.target.tagName === 'A') document.getElementById('mobileNav').classList.remove('open'); });
-  var hs = document.getElementById('headerSearch');
-  hs.addEventListener('click', openSearchOverlay);
-  hs.addEventListener('focus', openSearchOverlay);
-  hs.addEventListener('keydown', function (e) { if (e.key === 'Enter') doOverlaySearch(hs.value); });
   document.getElementById('searchBtn').addEventListener('click', openSearchOverlay);
   document.getElementById('closeSearch').addEventListener('click', closeSearchOverlay);
   document.getElementById('searchOverlay').addEventListener('click', function (e) { if (e.target === this) closeSearchOverlay(); });

@@ -8,25 +8,21 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header class="site-header">
+<header class="site-header" id="siteHeader">
   <div class="header-inner">
     <a class="logo" href="#/" aria-label="SpexLenz home">Spex<span>Lenz</span></a>
-    <nav class="main-nav" aria-label="Main navigation">
-      <a href="#/shop?cat=eyeglasses" data-nav="eyeglasses">Eyeglasses</a>
-      <a href="#/shop?cat=sunglasses" data-nav="sunglasses">Sunglasses</a>
-      <a href="#/shop?cat=screen" data-nav="screen">Screen Glasses</a>
-      <a href="#/shop?cat=kids" data-nav="kids">Kids</a>
-      <a href="#/gold" class="nav-gold">Gold</a>
-      <a href="#/book" class="nav-book">Book Free Eye Test</a>
+    <nav class="main-nav" aria-label="Main navigation" id="mainNav">
+      <a href="#/shop?cat=eyeglasses" data-mega="shop">Eyeglasses</a>
+      <a href="#/shop?cat=sunglasses" data-mega="shop">Sunglasses</a>
+      <a href="#/shop?cat=screen" data-mega="shop">Screen Glasses</a>
+      <a href="#/shop?cat=kids" data-mega="shop">Kids</a>
+      <a href="#/gold" class="nav-gold" data-mega="guides">Gold</a>
+      <a href="#/book" class="nav-book" data-mega="services">Book Free Eye Test</a>
     </nav>
     <div class="header-actions">
-      <div class="search-wrap">
-        <input id="headerSearch" type="search" placeholder="Search frames, shapes…" aria-label="Search frames" autocomplete="off">
-        <button id="searchBtn" aria-label="Search">⌕</button>
-      </div>
-      <a class="tryon-link" href="#/tryon">Try On</a>
-      <a class="wish-link" href="#/wishlist" aria-label="Wishlist">♥ Wishlist <span id="wishCount" class="cart-count">0</span></a>
-      <button id="cartBtn" class="cart-btn" aria-label="Open cart">🛍 Cart <span id="cartCount" class="cart-count">0</span></button>
+      <button id="searchBtn" class="header-icon-btn" aria-label="Search">⌕</button>
+      <a class="header-icon-btn wish-link" href="#/wishlist" aria-label="Wishlist">♥ <span id="wishCount" class="cart-count">0</span></a>
+      <a id="cartBtn" class="header-icon-btn" href="#/cart" aria-label="View cart">🛍 <span id="cartCount" class="cart-count">0</span></a>
       <button id="menuBtn" class="menu-btn" aria-label="Open menu">☰</button>
     </div>
   </div>
@@ -47,15 +43,30 @@
   </div>
 </header>
 
-<div class="marquee" aria-hidden="true">
-  <div class="marquee-track" id="marqueeTrack"></div>
+<div class="mega-overlay" id="megaOverlay" role="dialog" aria-label="Browse SpexLenz" aria-hidden="true">
+  <div class="mega-panel">
+    <button id="closeMega" class="icon-btn mega-close" aria-label="Close menu">✕</button>
+    <div class="mega-left">
+      <div class="mega-tabs" role="tablist" aria-label="Browse groups">
+        <button class="mega-tab active" data-action="mega-tab" data-group="shop" role="tab" aria-selected="true">Shop</button>
+        <button class="mega-tab" data-action="mega-tab" data-group="services" role="tab" aria-selected="false">Services</button>
+        <button class="mega-tab" data-action="mega-tab" data-group="guides" role="tab" aria-selected="false">Guides</button>
+      </div>
+      <div class="mega-links" id="megaLinks"></div>
+    </div>
+    <div class="mega-right">
+      <a class="mega-tile" href="#/finder"><strong>Frame Finder</strong><span>Four quick questions, three frames picked for you.</span><em>Start the quiz →</em></a>
+      <a class="mega-tile" href="#/gold"><strong>SpexLenz Gold</strong><span>Member prices on every frame — KSh 500 a year.</span><em>Discover Gold →</em></a>
+      <a class="mega-tile" href="#/services"><strong>Try at Home</strong><span>Pick up to 4 frames and try them on at home.</span><em>How it works →</em></a>
+    </div>
+  </div>
 </div>
 
 <main id="view" class="view"></main>
 
 <footer class="site-footer">
   <div class="footer-inner">
-    <div class="footer-col">
+    <div class="footer-col footer-brand">
       <a class="logo" href="#/">Spex<span>Lenz</span></a>
       <p>Good frames, honest prices, and help choosing the right pair — online and in store in Nairobi.</p>
       <p class="demo-note">Demo storefront — prices and stock are demo data. See README for what is real and what is not.</p>
@@ -66,20 +77,24 @@
       <a href="#/shop?cat=sunglasses">Sunglasses</a>
       <a href="#/shop?cat=screen">Screen Glasses</a>
       <a href="#/shop?cat=kids">Kids</a>
+      <a href="#/shop">All Frames</a>
       <a href="#/tryon">Virtual Try-On</a>
     </div>
     <div class="footer-col">
-      <h3>Help</h3>
-      <a href="#/gold">Gold Membership</a>
+      <h3>Services</h3>
       <a href="#/book">Book Free Eye Test</a>
-      <a href="#/services">Services — Try at Home &amp; Home Eye Test</a>
-      <a href="#/buying-guide">Buying Guide</a>
+      <a href="#/services">Try at Home</a>
+      <a href="#/services">Home Eye Test</a>
       <a href="#/stores">Our Stores</a>
-      <a href="#/finder">Frame Finder</a>
-      <a href="#/size-guide">Size Guide</a>
       <a href="#/wishlist">My Wishlist</a>
+    </div>
+    <div class="footer-col">
+      <h3>Guides</h3>
+      <a href="#/finder">Frame Finder</a>
+      <a href="#/buying-guide">Buying Guide</a>
+      <a href="#/size-guide">Size Guide</a>
+      <a href="#/gold">Gold Membership</a>
       <a href="#/about">About SpexLenz</a>
-      <a href="#/shop">All Frames</a>
     </div>
     <div class="footer-col">
       <h3>Stay in the loop</h3>
@@ -92,8 +107,14 @@
       <p class="footer-contact">Nairobi store — address to be confirmed.<br>Hours: Mon–Fri 9–6 · Sat 9–5 · Sun 9–2 <span class="demo-tag">DEMO</span></p>
     </div>
   </div>
-  <div class="footer-bottom">© 2026 SpexLenz · Demo storefront · Made in Nairobi</div>
+  <div class="footer-divider"></div>
+  <div class="footer-bottom">
+    <p class="footer-tagline">Frames that feel like you.</p>
+    <p class="footer-copy">© 2026 SpexLenz · Demo storefront · Made in Nairobi</p>
+  </div>
 </footer>
+
+<button id="helpBtn" class="help-btn" data-action="help" aria-label="Help — frequently asked questions">?</button>
 
 <div class="drawer-overlay" id="drawerOverlay"></div>
 <aside class="cart-drawer" id="cartDrawer" aria-label="Shopping cart">
@@ -105,13 +126,28 @@
   <div class="drawer-foot" id="cartFoot"></div>
 </aside>
 
+<div class="drawer-overlay" id="lensOverlay"></div>
+<aside class="lens-drawer" id="lensDrawer" aria-label="Select lenses"></aside>
+
+<div class="modal-overlay" id="confirmOverlay" role="dialog" aria-label="Confirm removal"><div class="modal-card" id="confirmCard"></div></div>
+<div class="modal-overlay" id="view360Overlay" role="dialog" aria-label="360 degree view"><div class="modal-card modal-wide" id="view360Card"></div></div>
+
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <div class="search-overlay" id="searchOverlay" role="dialog" aria-label="Search" aria-hidden="true">
   <div class="search-overlay-inner">
     <button id="closeSearch" class="icon-btn" aria-label="Close search">✕</button>
-    <input id="overlaySearch" type="search" placeholder="Search frames, shapes, collections…" autocomplete="off" aria-label="Search frames">
+    <h2 class="search-heading">Search SpexLenz</h2>
+    <input id="overlaySearch" type="search" placeholder="Frames, shapes, materials…" autocomplete="off" aria-label="Search frames">
     <div id="searchSuggest" class="search-suggest"></div>
+    <div class="search-trending">
+      <p class="recent-title">Trending</p>
+      <button class="chip recent-chip" data-action="recent-search" data-q="round">Round</button>
+      <button class="chip recent-chip" data-action="recent-search" data-q="titanium">Titanium</button>
+      <button class="chip recent-chip" data-action="recent-search" data-q="aviator">Aviator</button>
+      <button class="chip recent-chip" data-action="recent-search" data-q="sunglasses">Sunglasses</button>
+      <button class="chip recent-chip" data-action="recent-search" data-q="cat-eye">Cat-eye</button>
+    </div>
     <div id="searchRecent" class="search-recent"></div>
   </div>
 </div>
