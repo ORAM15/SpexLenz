@@ -89,7 +89,15 @@
   function loadCart() { try { return JSON.parse(localStorage.getItem('spexlenz-cart') || '[]'); } catch (e) { return []; } }
   function saveCart(c) { localStorage.setItem('spexlenz-cart', JSON.stringify(c)); updateCartCount(); }
   function isGold() { return localStorage.getItem('spexlenz-gold') === 'yes'; }
-  function updateCartCount() { var n = loadCart().reduce(function (a, i) { return a + i.qty; }, 0); document.getElementById('cartCount').textContent = n; }
+  function updateCartCount() {
+    var cart = loadCart();
+    var n = cart.reduce(function (a, i) { return a + i.qty; }, 0);
+    document.getElementById('cartCount').textContent = n;
+    /* Live cart total beside the count (Lens2Cart header pattern): shown only
+       when the cart is not empty; an empty cart shows just "Cart". */
+    var tot = document.getElementById('cartTotal');
+    if (tot) tot.textContent = n ? ' · ' + fmt(cartTotals().sub) : '';
+  }
 
   /* ---------- wishlist (localStorage: spexlenz-wishlist) ---------- */
   function loadWish() { try { return JSON.parse(localStorage.getItem('spexlenz-wishlist') || '[]'); } catch (e) { return []; } }
@@ -114,6 +122,25 @@
     toast('Added to your home trial list (' + t.length + ' of 4)');
   }
 
+  /* Gold membership sold as a product (Lens2Cart pattern): a KSh 500 cart line
+     for 12 months. No payment is taken — demo only. The line carries kind
+     'gold'; frame lines have no kind. */
+  var GOLD_PRICE = 500;
+  function goldLineInCart() { return loadCart().some(function (i) { return i.kind === 'gold'; }); }
+  function addGoldToCart() {
+    if (isGold()) { toast('You are already a Gold member'); return; }
+    var cart = loadCart();
+    if (cart.some(function (i) { return i.kind === 'gold'; })) { toast('Gold membership is already in your cart'); openCart(); return; }
+    cart.push({ key: 'gold-membership', sku: 'GOLD', kind: 'gold', name: 'SpexLenz Gold Membership', variant: '12 months · KSh 500/year', mode: 'gold', lens: null, lensPrice: 0, framePrice: GOLD_PRICE, qty: 1, powerType: null, power: null });
+    saveCart(cart);
+    toast('Gold membership added to cart — KSh 500');
+    openCart();
+  }
+  function removeGoldFromCart() {
+    saveCart(loadCart().filter(function (i) { return i.kind !== 'gold'; }));
+    toast('Gold membership removed from cart', 'info');
+  }
+
   /* ---------- recent searches (localStorage: spexlenz-recent-searches, max 5) ---------- */
   function loadRecent() { try { return JSON.parse(localStorage.getItem('spexlenz-recent-searches') || '[]'); } catch (e) { return []; } }
   function recordRecent(q) {
@@ -121,6 +148,16 @@
     var r = loadRecent().filter(function (x) { return x.toLowerCase() !== q.toLowerCase(); });
     r.unshift(q); r = r.slice(0, 5);
     localStorage.setItem('spexlenz-recent-searches', JSON.stringify(r));
+  }
+
+  /* ---------- recently viewed (localStorage: spexlenz-recently-viewed, max 6) ----------
+     Only real product-page visits are recorded, most recent first, no duplicates. */
+  function loadRecentViewed() { try { return JSON.parse(localStorage.getItem('spexlenz-recently-viewed') || '[]'); } catch (e) { return []; } }
+  function recordRecentlyViewed(sku) {
+    if (!sku || !bySku(sku)) return;
+    var r = loadRecentViewed().filter(function (x) { return x !== sku; });
+    r.unshift(sku); r = r.slice(0, 6);
+    localStorage.setItem('spexlenz-recently-viewed', JSON.stringify(r));
   }
 
   /* ---------- shop facet families (derived from the catalog's real fields) ---------- */
@@ -194,6 +231,7 @@
       '<div class="card-img-wrap"><img src="' + esc(p.gallery[sel] || p.gallery[0]) + '" alt="' + esc(p.name) + '" loading="lazy">' +
       (off ? '<span class="badge-off">' + off + '% OFF</span>' : '') +
       '<span class="badge-cat">' + esc(p.category) + '</span>' +
+      '<button class="card-cam" data-action="tryon-product" data-sku="' + p.sku + '" aria-label="Try on ' + esc(p.name) + ' with camera" title="Try on with camera">📷</button>' +
       '<button class="wish-strip' + (wished ? ' active' : '') + '" data-action="wish" data-sku="' + p.sku + '" aria-label="' + (wished ? 'Remove from wishlist' : 'Save to wishlist') + '" aria-pressed="' + wished + '"><span class="wish-strip-heart">♥</span> ' + (wished ? 'Saved' : 'Save to wishlist') + '</button></div>' +
       '<div class="card-body"><h3>' + esc(p.name) + '</h3>' +
       '<p class="card-meta">' + esc(p.sku) + ' · ' + esc(p.color) + ' · ' + esc(fitLabel(p)) + '</p>' +
@@ -212,6 +250,7 @@
       var wished = isWished(p.sku);
       return '<article class="list-row" data-action="open-product" data-sku="' + p.sku + '" tabindex="0" role="link" aria-label="' + esc(p.name) + '">' +
         '<div class="list-img"><img src="' + esc(p.gallery[0]) + '" alt="' + esc(p.name) + '" loading="lazy">' +
+        '<button class="card-cam" data-action="tryon-product" data-sku="' + p.sku + '" aria-label="Try on ' + esc(p.name) + ' with camera" title="Try on with camera">📷</button>' +
         (off ? '<span class="badge-off">' + off + '% OFF</span>' : '') + '</div>' +
         '<div class="list-body"><h3>' + esc(p.name) + '</h3>' +
         '<p class="card-meta">' + esc(p.sku) + ' · ' + esc(p.color) + ' · ' + esc(fitLabel(p)) + ' · ' + esc(p.dimensions) + ' · ' + esc(p.material) + '</p>' +
@@ -332,10 +371,25 @@
       }).join('') + '</div>' +
       '<button class="scroller-arrow" id="shapeNext" data-action="shape-scroll" data-dir="1" aria-label="Scroll shapes right">→</button></div>';
   }
+  /* Frame-type tabs: only types that actually have frames in this catalog.
+     "Semi-Rimless" is the catalog's real term for the half-rim style. */
+  function frameTypeTabsHTML() {
+    var tabs = ['Full Rim', 'Rimless', 'Semi-Rimless', 'Browline'].map(function (t) {
+      return { label: t, n: PRODUCTS.filter(function (p) { return frameFamily(p) === t; }).length };
+    }).filter(function (x) { return x.n > 0; });
+    return '<div class="home-tabs" role="tablist" aria-label="Frame types">' + tabs.map(function (x) {
+      return '<a class="home-tab" href="#/shop?type=' + encodeURIComponent(x.label) + '">' + x.label + ' (' + x.n + ')</a>';
+    }).join('') + '</div>';
+  }
   function viewHome() {
     var featured = ['EK-902', 'EK-612', 'EK-915'].map(bySku).filter(Boolean);
+    var rv = loadRecentViewed().map(bySku).filter(Boolean);
+    var rvSection = rv.length
+      ? '<section class="wrap"><h2 class="section-title">Recently viewed</h2><p class="section-sub">Frames you looked at recently — pick up where you left off.</p>' + gridHTML(rv) + '</section>'
+      : '';
     var tabBtn = function (key, label) { return '<button class="home-tab' + (homeTab === key ? ' active' : '') + '" data-action="home-tab" data-tab="' + key + '" role="tab" aria-selected="' + (homeTab === key) + '">' + label + '</button>'; };
     return heroHTML() +
+      '<div class="wrap"><div class="hero-benefits"><span>🚚 Free delivery <span class="demo-tag">DEMO</span></span><span>↩ 7-day returns <span class="demo-tag">DEMO</span></span><span>👁 Free eye test</span><span>🔧 Free repair</span></div></div>' +
       '<section class="wrap"><h2 class="section-title">Find your kind of frame</h2>' +
       '<div class="home-tabs" role="tablist" aria-label="Categories">' + tabBtn('eyeglasses', 'Eyeglasses') + tabBtn('sunglasses', 'Sunglasses') + tabBtn('tryhome', 'Try at Home') + tabBtn('gold', 'Gold') + '</div>' +
       '<div id="catTabBody">' + homeTabContent(homeTab) + '</div></section>' +
@@ -346,6 +400,8 @@
       '<a class="trending-tile" href="#/product/' + featured[2].sku + '"><img src="' + esc(featured[2].gallery[0]) + '" alt="' + esc(featured[2].name) + '"><span class="trending-cap"><strong>' + esc(featured[2].name) + '</strong><small>' + fmt(featured[2].price) + '</small></span></a>' +
       '</div></section>' +
       '<section class="wrap"><h2 class="section-title">Shop by shape</h2><p class="section-sub">Pick a shape you love and we will show you every frame in it.</p>' + shapeScrollerHTML() + '</section>' +
+      rvSection +
+      '<section class="wrap"><h2 class="section-title">Shop by frame type</h2><p class="section-sub">Full rim, rimless, semi-rimless or browline — the way the frame holds its lenses.</p>' + frameTypeTabsHTML() + '</section>' +
       '<section class="wrap"><h2 class="section-title">Made of good stuff</h2>' +
       '<div class="material-stories"><div class="material-list">' +
       '<a href="#/shop?material=Titanium"><strong>Titanium</strong><span>Feather-light and strong — barely-there on the nose.</span></a>' +
@@ -366,6 +422,11 @@
       '<a href="#/stores">Free repair check →</a>' +
       '<a href="#/book">Book an appointment →</a>' +
       '</div></div></div></section>' +
+      '<section class="wrap"><div class="tryon-banner"><div><h2>See It. Try It.</h2>' +
+      '<p>Two ways to see a frame on you before you buy. Use your live camera right on the frame — or upload one photo and swipe through the whole collection with the frames on your face.</p>' +
+      '<div class="tryon-steps"><div><strong>1.</strong> Live camera — tap "Try on" on any frame</div><div><strong>2.</strong> Photo upload — one photo, every frame</div><div><strong>3.</strong> Move &amp; resize it until it sits right</div></div>' +
+      '<p style="color:#cfd8d4;font-size:.85rem">Your photo never leaves your browser — it is stored only in this tab. No app, no account.</p></div>' +
+      '<div><p style="display:flex;gap:.6rem;flex-wrap:wrap"><a class="btn" href="#/tryon">Try on with camera →</a><a class="btn ghost" href="#/tryon">Upload a photo →</a></p></div></div></section>' +
       '<section class="wrap"><div class="member-strip"><div><h2>Member offers</h2><p>Gold members save <strong>25% on every regular-priced frame</strong> — the Gold price sits right under the normal price on every product, so you always see what you would pay. One membership, <strong>KSh 500 a year</strong>, for 12 months of member prices, priority service and free shipping on eligible orders.</p><p class="demo-note">Demo offer: joining Gold is a demo toggle here — no payment is taken. There are no other discounts or coupons in this store yet.</p></div><a class="btn gold" href="#/gold">Join Gold — KSh 500/year →</a></div></section>' +
       '<section class="wrap" id="homeFaq"><h2 class="section-title">Questions, answered</h2>' +
       '<details class="faq"><summary>How long does delivery take?</summary><p>In this demo, orders are not really placed or delivered — delivery is shown as 3 days after ordering in Nairobi, but that is a demo estimate. Real delivery times are still to be confirmed.</p></details>' +
@@ -566,6 +627,7 @@
       '<div class="shop-toolbar-left"><h1 class="section-title" style="margin:0">Shop frames</h1>' +
       '<p class="section-sub shop-count-text" style="margin:.15rem 0 0">Showing ' + list.length + ' of ' + PRODUCTS.length + ' frames</p></div>' +
       '<div class="shop-toolbar-right">' +
+      '<a class="chip" href="#/tryon" aria-label="Try on frames virtually">📷 Try On</a>' +
       '<button class="chip wish-only' + (q.onlyWish ? ' active' : '') + '" data-action="wish-only" aria-pressed="' + !!q.onlyWish + '">♥ Wishlist only</button>' +
       '<div class="sort-wrap"><button class="chip sort-btn" data-action="sort-toggle" aria-haspopup="true">Sort: ' + sortLabels[q.sort] + ' ▾</button><div class="sort-menu" id="sortMenu">' + sortMenu + '</div></div>' +
       '<button class="chip filter-btn" data-action="open-filters">Filters <span class="filter-chip" id="filterCountChip"' + (n ? '' : ' style="display:none"') + '>' + n + '</span></button>' +
@@ -726,9 +788,12 @@
     var card = document.getElementById('confirmCard');
     var item = loadCart().find(function (i) { return i.key === key; });
     var p = item ? bySku(item.sku) : null;
-    card.innerHTML = '<h2>Remove from cart?</h2><p>Remove <strong>' + esc(p ? p.name : 'this item') + '</strong> from your cart?</p>' +
+    /* A Gold membership line has no product page and cannot go on a wishlist,
+       so it gets no "Move to wishlist" button. */
+    var name = item ? (item.name || (p ? p.name : 'this item')) : 'this item';
+    card.innerHTML = '<h2>Remove from cart?</h2><p>Remove <strong>' + esc(name) + '</strong> from your cart?</p>' +
       '<p class="confirm-actions"><button class="btn" data-action="confirm-remove">Yes, remove</button>' +
-      '<button class="btn ghost" data-action="remove-to-wishlist">Move to wishlist</button></p>' +
+      (item && item.kind === 'gold' ? '' : '<button class="btn ghost" data-action="remove-to-wishlist">Move to wishlist</button>') + '</p>' +
       '<p><button class="link-btn" data-action="cancel-remove">Keep it in my cart</button></p>';
     document.getElementById('confirmOverlay').classList.add('open');
   }
@@ -767,6 +832,7 @@
   function viewProduct(sku) {
     var p = bySku(sku);
     if (!p) return '<section class="wrap"><div class="empty"><h3>Frame not found</h3><p><a href="#/shop">Back to the shop</a></p></div></section>';
+    recordRecentlyViewed(sku);
     if (pdp.sku !== sku) pdp = { sku: sku, variant: 0, mode: 'complete', lens: 0, qty: 1, powerType: 'power', powerChoice: 'later', reSPH: '-2.00', leSPH: '-2.00', samePower: true, addCyl: false, reCYL: '-1.00', reAXIS: '90', leCYL: '-1.00', leAXIS: '90', rxFileName: '' };
     var v = p.variants[pdp.variant] || p.variants[0];
     var off = offPct(p);
@@ -842,7 +908,7 @@
         return '<button class="size-pill' + (b === band ? ' active' : '') + '" data-action="size-pill" data-size="' + b + '" title="' + esc(sizeBandLabel(b)) + '">' + b + '</button>';
       }).join('') + '</div>' +
       '<p class="card-meta">This frame is size ' + sizeBandLabel(band) + ' (' + p.lensWidth + ' mm lens). Tap another size to shop frames in that size.</p>' +
-      '<div class="benefits-strip"><span>⌂ Store pickup — free <span class="nowrap">in Nairobi</span></span><span>↩ 7-day return window</span><span>✓ 1-year warranty</span></div>' +
+      '<div class="benefits-strip"><span>⌂ Store pickup — free <span class="nowrap">in Nairobi</span></span><span>↩ 7-day return window</span><span>👁 Free eye test</span><span>🔧 Free repair check</span><span>🚚 Free delivery for Gold members</span></div>' +
       '<button class="btn black block" data-action="lens-open">Select Lenses</button>' +
       '<p style="margin-top:.6rem"><button class="link-btn" data-action="try-home" data-sku="' + p.sku + '">🏠 Try at Home — add to trial list</button></p>' +
       '</div></div>' +
@@ -858,12 +924,19 @@
     if (!t.cart.length) return head + '<div class="empty"><h3>Your cart is empty</h3><p><a class="btn" href="#/shop">Browse frames →</a></p></div></section>';
     var items = t.cart.map(function (i) {
       var p = bySku(i.sku);
-      return '<div class="cart-page-item"><img src="' + esc(p ? p.gallery[0] : '') + '" alt="' + esc(p ? p.name : i.sku) + '">' +
-        '<div class="cart-page-main"><a href="#/product/' + i.sku + '"><strong>' + esc(p ? p.name : i.sku) + '</strong></a>' +
-        '<p class="card-meta">' + esc(i.variant) + ' · ' + (i.mode === 'complete' ? 'Complete Glasses' : 'Frame Only') + (i.lens ? ' · ' + esc(i.lens) : '') + '</p>' +
+      var isGoldLine = i.kind === 'gold';
+      var img = isGoldLine
+        ? '<div class="cart-gold-tile" aria-hidden="true">★</div>'
+        : '<img src="' + esc(p ? p.gallery[0] : '') + '" alt="' + esc(p ? p.name : i.sku) + '">';
+      var qtyHtml = isGoldLine
+        ? '<span>Qty 1</span><button class="link-btn" data-action="remove" data-key="' + esc(i.key) + '">Remove</button>'
+        : '<div class="qty"><button data-action="qty" data-key="' + esc(i.key) + '" data-delta="-1" aria-label="Decrease quantity">−</button><span>' + i.qty + '</span><button data-action="qty" data-key="' + esc(i.key) + '" data-delta="1" aria-label="Increase quantity">+</button>' +
+        '<button class="link-btn" data-action="remove" data-key="' + esc(i.key) + '">Remove</button></div>';
+      return '<div class="cart-page-item">' + img +
+        '<div class="cart-page-main"><a href="' + (isGoldLine ? '#/gold' : '#/product/' + i.sku) + '"><strong>' + esc(isGoldLine ? i.name : (p ? p.name : i.sku)) + '</strong></a>' +
+        '<p class="card-meta">' + esc(i.variant) + (isGoldLine ? ' · Gold membership' : ' · ' + (i.mode === 'complete' ? 'Complete Glasses' : 'Frame Only') + (i.lens ? ' · ' + esc(i.lens) : '')) + '</p>' +
         (i.power ? '<p class="card-meta">👁 ' + esc(i.power) + '</p>' : '') +
-        '<div class="qty"><button data-action="qty" data-key="' + esc(i.key) + '" data-delta="-1" aria-label="Decrease quantity">−</button><span>' + i.qty + '</span><button data-action="qty" data-key="' + esc(i.key) + '" data-delta="1" aria-label="Increase quantity">+</button>' +
-        '<button class="link-btn" data-action="remove" data-key="' + esc(i.key) + '">Remove</button></div></div>' +
+        qtyHtml + '</div>' +
         '<strong>' + fmt((i.framePrice + i.lensPrice) * i.qty) + '</strong></div>';
     }).join('');
     var goldSave = t.sub - t.goldTotal;
@@ -871,6 +944,9 @@
       ? '<div class="info-card gold-upsell"><h3>✓ You are a Gold member</h3><p>Your member prices are already applied — you save <strong>' + fmt(goldSave) + '</strong> on this order.</p></div>'
       : '<div class="info-card gold-upsell"><h3>SpexLenz Gold — save ' + fmt(goldSave) + ' on this order</h3><p>Members pay 25% less on frames. Join Gold for KSh 500 a year and this order drops to <strong>' + fmt(t.goldTotal) + '</strong>.</p><p><button class="btn gold" data-action="gold-join">Join Gold — KSh 500/year (demo)</button></p><p class="demo-note">Demo join — no payment is taken.</p></div>';
     var total = isGold() ? t.goldTotal : t.sub;
+    var coupon = '<div class="info-card cart-coupon"><h3>Apply coupon</h3><p class="demo-note">Have a code? Enter it below.</p>' +
+      '<p style="display:flex;gap:.5rem;flex-wrap:wrap"><input id="couponInput" placeholder="Coupon code" aria-label="Coupon code" style="flex:1;min-width:140px"><button class="btn" data-action="apply-coupon">Apply</button></p>' +
+      '<p id="couponMsg" class="form-msg" role="status"></p></div>';
     var bill = '<div class="info-card cart-bill"><details class="bill-details"><summary>Bill details</summary>' +
       '<div class="totals"><div><span>Subtotal</span><strong>' + fmt(t.sub) + '</strong></div>' +
       '<div><span>Gold savings' + (isGold() ? '' : ' (members)') + '</span><span>' + (isGold() ? '− ' + fmt(goldSave) : 'Join Gold to save ' + fmt(goldSave)) + '</span></div>' +
@@ -879,11 +955,24 @@
       '<p style="margin:1rem 0 .5rem"><button class="btn black block" data-action="checkout">Checkout — ' + fmt(total) + '</button></p>' +
       '<p class="demo-note">Demo checkout: no payment is taken, no order is placed.</p></div>';
     return head + '<p class="section-sub">' + t.cart.length + ' item' + (t.cart.length === 1 ? '' : 's') + ' · Prices in KSh</p>' +
-      '<div class="cart-page-layout"><div><div class="cart-page-items">' + items + '</div>' + upsell + '</div>' + bill + '</div></section>';
+      '<div class="cart-page-layout"><div><div class="cart-page-items">' + items + '</div>' + upsell + '</div><div>' + coupon + bill + '</div></div></section>';
   }
 
   function viewGold() {
     var member = isGold();
+    var inCart = goldLineInCart();
+    var joinHtml;
+    if (member) {
+      joinHtml = '<div class="confirm-box"><strong>You are a Gold member.</strong><br>Your member prices are live across the shop. Membership is a demo in this storefront — no payment was taken.</div><button class="btn ghost" data-action="gold-leave">Leave Gold (demo)</button>';
+    } else if (inCart) {
+      joinHtml = '<div class="confirm-box"><strong>Gold membership is in your cart.</strong><br>Review it at checkout — KSh 500 for 12 months. No payment is taken in this demo.</div><p style="display:flex;gap:.6rem;flex-wrap:wrap"><a class="btn gold" href="#/cart">Review Cart →</a><button class="btn ghost" data-action="gold-remove-cart">Remove from cart</button></p>';
+    } else {
+      joinHtml = '<p>Two ways to get Gold in this demo — pick either:</p>' +
+        '<p><button class="btn gold" data-action="gold-join">Join now — KSh 500/year (demo toggle)</button></p>' +
+        '<p>Or buy it like a product:</p>' +
+        '<p><button class="btn" data-action="gold-add-cart">Add Gold to cart — KSh 500</button></p>' +
+        '<p class="demo-note">Both are demo only — no payment is taken and nothing is charged. In the real store, joining would take the KSh 500 payment.</p>';
+    }
     return '<section class="wrap"><h1 class="section-title">SpexLenz Gold</h1>' +
       '<p class="section-sub">Membership that pays for itself. One fee, a full year of member prices.</p>' +
       '<div class="benefits">' +
@@ -891,17 +980,16 @@
       '<div class="benefit"><div class="big">25% off</div><p>Member savings on regular-priced frames — the Gold price is shown on every product.</p></div>' +
       '<div class="benefit"><div class="big">Priority service</div><p>Jump the queue for eye tests, fittings and repairs.</p></div>' +
       '<div class="benefit"><div class="big">Free shipping</div><p>Free delivery on eligible orders while your membership is active.</p></div></div>' +
-      '<div class="form-card" style="margin-top:1.6rem"><h2>Join Gold</h2>' +
-      (member
-        ? '<div class="confirm-box"><strong>You are a Gold member.</strong><br>Your member prices are live across the shop. Membership is a demo in this storefront — no payment was taken.</div><button class="btn ghost" data-action="gold-leave">Leave Gold (demo)</button>'
-        : '<p>Joining is a demo here — no payment is taken and nothing is charged. In the real store this step would take the KSh 500 payment.</p><button class="btn gold" data-action="gold-join">Join Gold — KSh 500/year (demo)</button>') +
+      '<div class="form-card" style="margin-top:1.6rem"><h2>Join Gold</h2>' + joinHtml +
       '<p class="demo-note" style="margin-top:.8rem">Gold terms are demo terms for now. Oram to confirm the real benefits, exclusions and renewal rules.</p></div>' +
       '<h2 style="margin-top:2rem">Gold FAQs</h2>' +
-      '<details class="faq"><summary>What is SpexLenz Gold?</summary><p>A yearly membership for people who buy glasses often. Members see a lower Gold price on frames, get priority service and free shipping on eligible orders.</p></details>' +
-      '<details class="faq"><summary>How much does it cost?</summary><p>KSh 500 per year in this demo. The real price and payment method are still to be confirmed.</p></details>' +
-      '<details class="faq"><summary>Does the 25% apply to everything?</summary><p>It applies to regular-priced frames. Lens packages and already-discounted promotions may be excluded — the final exclusions list is still to be confirmed.</p></details>' +
-      '<details class="faq"><summary>How long does membership last?</summary><p>12 months from the day you join. Renewal reminders and renewal terms are still to be confirmed.</p></details>' +
-      '<details class="faq"><summary>Can I cancel?</summary><p>In this demo you can leave Gold any time from this page. Real cancellation and refund rules are still to be confirmed.</p></details>' +
+      '<details class="faq"><summary>What is SpexLenz Gold?</summary><p>A yearly membership for people who buy glasses often. Members see a lower Gold price on frames, get priority service and free delivery on eligible orders.</p></details>' +
+      '<details class="faq"><summary>How much does it cost?</summary><p>KSh 500 per year in this demo, for 12 months of membership from the day you join. The real price and payment method are still to be confirmed.</p></details>' +
+      '<details class="faq"><summary>What do I get as a member?</summary><p>Three concrete things: 25% off regular-priced frames (the Gold price is shown under the normal price on every product), priority service for eye tests, fittings and repairs, and free delivery on eligible orders while your membership is active.</p></details>' +
+      '<details class="faq"><summary>How do I join?</summary><p>Two ways in this demo: tap "Join now" on this page for an instant demo membership, or "Add Gold to cart" and check out with it like a product. Either way no payment is taken — joining is a demo here.</p></details>' +
+      '<details class="faq"><summary>What is not covered?</summary><p>The 25% applies to regular-priced frames. Lens packages are charged at their own prices, and already-discounted promotions may be excluded. The final exclusions list is still to be confirmed.</p></details>' +
+      '<details class="faq"><summary>Can I cancel?</summary><p>In this demo you can leave Gold any time from this page, or remove it from your cart before checkout. Real cancellation and refund rules are still to be confirmed.</p></details>' +
+      '<details class="faq"><summary>Does it renew automatically?</summary><p>No — in this demo nothing renews on its own. Membership lasts 12 months from the day you join, and renewal terms are still to be confirmed.</p></details>' +
       '</section>';
   }
 
@@ -1099,7 +1187,13 @@
       '<div class="info-card" style="margin-top:1rem"><h3>Front width</h3><p>Front width = two lens widths + the bridge. For the same frame: 50 + 50 + 19 = <strong>119 mm</strong>. Compare it with the width of your face, or with a pair you already own.</p></div>' +
       '<div class="info-card" style="margin-top:1rem"><h3>Narrow, Medium or Wide fit</h3><p>We label every frame by its lens width: <strong>Narrow</strong> is a lens under 50 mm, <strong>Medium</strong> is 50–53 mm, and <strong>Wide</strong> is 54 mm or more. It is a guide, not a rule — a wide frame can still suit a narrow face if you like the look.</p>' +
       '<p><strong>Shop sizes:</strong> S is a lens under 50 mm, M is 50–51 mm, L is 52–53 mm, and XL is 54 mm or more. Use the "Frame size" filter in the shop to shop by size.</p></div>' +
-      '<h2 style="margin-top:1.6rem">Every frame, measured</h2>' +
+      '<div class="info-card" style="margin-top:1rem"><h3>The card test — a quick rough check</h3>' +
+      '<p>No tape measure? Take any standard bank or credit card and hold it upright against your face, one edge at the middle of your nose.</p>' +
+      '<ul><li><strong>Card wider than your face</strong> — you are probably a small fit (S).</li>' +
+      '<li><strong>Card about as wide as your face</strong> — you are probably a medium fit (M or L).</li>' +
+      '<li><strong>Card narrower than your face</strong> — you are probably a large fit (XL).</li></ul>' +
+      '<p>This is a rough guide, not a measurement — cards vary a little, and fit is also about how the frame feels. Use it to pick a size, then check the real numbers in the <a href="#sizeTable">table below</a>.</p></div>' +
+      '<h2 id="sizeTable" style="margin-top:1.6rem">Every frame, measured</h2>' +
       '<table class="spec-table"><tr><th>Frame</th><th>E-B-T</th><th>Front width</th><th>Size</th><th>Fit</th></tr>' +
       PRODUCTS.map(function (p) { return '<tr><td><a href="#/product/' + p.sku + '">' + esc(p.name) + '</a></td><td>' + esc(p.dimensions) + '</td><td>' + frontWidth(p) + ' mm</td><td>' + sizeBand(p) + '</td><td>' + fitLabel(p) + '</td></tr>'; }).join('') + '</table>' +
       '<p style="margin-top:1rem"><a class="btn" href="#/shop">Shop Frames</a> <a class="btn ghost" href="#/book">Book a Free Eye Test</a></p></section>';
@@ -1211,7 +1305,12 @@
   function cartTotals() {
     var cart = loadCart();
     var sub = cart.reduce(function (a, i) { return a + (i.framePrice + i.lensPrice) * i.qty; }, 0);
-    var goldTotal = cart.reduce(function (a, i) { return a + (Math.round(i.framePrice * 0.75) + i.lensPrice) * i.qty; }, 0);
+    /* The Gold membership line itself is never discounted — members pay the
+       full KSh 500 for it. Frame lines get the 25% member price. */
+    var goldTotal = cart.reduce(function (a, i) {
+      if (i.kind === 'gold') return a + i.framePrice * i.qty;
+      return a + (Math.round(i.framePrice * 0.75) + i.lensPrice) * i.qty;
+    }, 0);
     return { cart: cart, sub: sub, goldTotal: goldTotal };
   }
   var lastOrderRef = null;
@@ -1228,11 +1327,19 @@
     }
     box.innerHTML = confirmHtml + t.cart.map(function (i) {
       var p = bySku(i.sku);
-      return '<div class="cart-item"><img src="' + esc(p ? p.gallery[0] : '') + '" alt="' + esc(i.sku) + '">' +
-        '<div style="flex:1"><strong>' + esc(p ? p.name : i.sku) + '</strong><br><small style="color:var(--muted)">' + esc(i.variant) + ' · ' + (i.mode === 'complete' ? 'Complete Glasses' : 'Frame Only') + (i.lens ? ' · ' + esc(i.lens) : '') + '</small>' +
+      var isGoldLine = i.kind === 'gold';
+      var img = isGoldLine
+        ? '<div class="cart-gold-tile cart-gold-tile-sm" aria-hidden="true">★</div>'
+        : '<img src="' + esc(p ? p.gallery[0] : '') + '" alt="' + esc(i.sku) + '">';
+      var qtyHtml = isGoldLine
+        ? '<div class="qty"><span>Qty 1</span>' +
+        '<button class="btn ghost small" style="margin-left:auto" data-action="remove" data-key="' + esc(i.key) + '">Remove</button></div>'
+        : '<div class="qty"><button data-action="qty" data-key="' + esc(i.key) + '" data-delta="-1" aria-label="Decrease quantity">−</button><span>' + i.qty + '</span><button data-action="qty" data-key="' + esc(i.key) + '" data-delta="1" aria-label="Increase quantity">+</button>' +
+        '<button class="btn ghost small" style="margin-left:auto" data-action="remove" data-key="' + esc(i.key) + '">Remove</button></div>';
+      return '<div class="cart-item">' + img +
+        '<div style="flex:1"><strong>' + esc(isGoldLine ? i.name : (p ? p.name : i.sku)) + '</strong><br><small style="color:var(--muted)">' + esc(i.variant) + (isGoldLine ? ' · Gold membership' : ' · ' + (i.mode === 'complete' ? 'Complete Glasses' : 'Frame Only') + (i.lens ? ' · ' + esc(i.lens) : '')) + '</small>' +
         (i.power ? '<br><small style="color:var(--muted)">👁 ' + esc(i.power) + '</small>' : '') +
-        '<div class="qty"><button data-action="qty" data-key="' + esc(i.key) + '" data-delta="-1" aria-label="Decrease quantity">−</button><span>' + i.qty + '</span><button data-action="qty" data-key="' + esc(i.key) + '" data-delta="1" aria-label="Increase quantity">+</button>' +
-        '<button class="btn ghost small" style="margin-left:auto" data-action="remove" data-key="' + esc(i.key) + '">Remove</button></div></div>' +
+        qtyHtml + '</div>' +
         '<strong>' + fmt((i.framePrice + i.lensPrice) * i.qty) + '</strong></div>';
     }).join('');
     foot.innerHTML = '<div class="totals"><div><span>Subtotal</span><strong>' + fmt(t.sub) + '</strong></div>' +
@@ -1502,7 +1609,21 @@
       if ((location.hash || '#/').indexOf('#/cart') === 0) render();
       else openCart();
     }
-    else if (a === 'gold-join') { localStorage.setItem('spexlenz-gold', 'yes'); toast('Welcome to SpexLenz Gold (demo)'); render(); }
+    else if (a === 'gold-join') {
+      /* Joining makes the membership itself redundant in the cart. */
+      saveCart(loadCart().filter(function (i) { return i.kind !== 'gold'; }));
+      localStorage.setItem('spexlenz-gold', 'yes'); toast('Welcome to SpexLenz Gold (demo)'); render();
+    }
+    else if (a === 'gold-add-cart') { addGoldToCart(); }
+    else if (a === 'gold-remove-cart') { removeGoldFromCart(); render(); }
+    else if (a === 'apply-coupon') {
+      /* Honest demo coupon box (Lenskart pattern): there are no coupons, so
+         any code gets the same answer and the total never changes. */
+      var ci = document.getElementById('couponInput');
+      var cm = document.getElementById('couponMsg');
+      var code = ci ? ci.value.trim() : '';
+      if (cm) cm.textContent = code ? 'No coupons available at the moment.' : 'Enter a coupon code first.';
+    }
     else if (a === 'gold-leave') { localStorage.removeItem('spexlenz-gold'); toast('Gold membership removed (demo)'); render(); }
     else if (a === 'tryon-select') { tryon.sku = sku; render(); }
     else if (a === 'tryon-add-cart') { addToCart(tryon.sku, {}); }
@@ -1621,10 +1742,16 @@
       var witem = wk ? loadCart().find(function (i) { return i.key === wk; }) : null;
       closeConfirm();
       if (witem) {
-        var w = loadWish();
-        if (w.indexOf(witem.sku) === -1) { w.push(witem.sku); saveWish(w); }
-        saveCart(loadCart().filter(function (i) { return i.key !== wk; }));
-        toast('Moved to wishlist', 'info');
+        if (witem.kind === 'gold') {
+          /* A membership cannot go on the wishlist — just remove it. */
+          saveCart(loadCart().filter(function (i) { return i.key !== wk; }));
+          toast('Removed from cart', 'info');
+        } else {
+          var w = loadWish();
+          if (w.indexOf(witem.sku) === -1) { w.push(witem.sku); saveWish(w); }
+          saveCart(loadCart().filter(function (i) { return i.key !== wk; }));
+          toast('Moved to wishlist', 'info');
+        }
       }
       if ((location.hash || '#/').indexOf('#/cart') === 0) render(); else renderCart();
     }
@@ -1712,6 +1839,21 @@
     if (h) h.classList.toggle('scrolled', window.scrollY > 8);
   }
   window.addEventListener('scroll', updateHeader, { passive: true });
+
+  /* Header search input with a rotating placeholder (Lens2Cart pattern):
+     cycles through real prompts every few seconds. Typing + Enter runs the
+     search; the ⌕ button still opens the full-screen search overlay. */
+  var SEARCH_PROMPTS = ['Search round frames…', 'Search titanium…', 'Search by shape or material…', 'Search sunglasses…'];
+  var searchPromptIdx = 0;
+  function rotateSearchPlaceholder() {
+    var inp = document.getElementById('headerSearch');
+    if (!inp) return;
+    searchPromptIdx = (searchPromptIdx + 1) % SEARCH_PROMPTS.length;
+    inp.placeholder = SEARCH_PROMPTS[searchPromptIdx];
+  }
+  setInterval(rotateSearchPlaceholder, 3500);
+  var headerSearchEl = document.getElementById('headerSearch');
+  if (headerSearchEl) headerSearchEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') doOverlaySearch(headerSearchEl.value); });
 
   /* ---------- mega menu: hover to open, Escape / move away / X to close ---------- */
   var MEGA_GROUPS = {

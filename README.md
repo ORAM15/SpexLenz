@@ -39,7 +39,8 @@ Or double-click `index.html`. (The HTTP server route is more reliable for localS
 | `#/` | Home — hero, shop-by-shape, featured frames, try-on banner, demo reviews, Gold banner, store info |
 | `#/shop` | Shop — category tabs, shape / gender filters, sort, live search. `?cat=sunglasses`, `?shape=round`, `?q=aviator` |
 | `#/product/EK-902` | Product detail — 3-step lens configurator (power type → lenses → power), colour swatches, spec table with size band, Gold upsell |
-| `#/gold` | Gold membership — KSh 500/year, benefits, FAQ, join/leave (demo) |
+| `#/cart` | Your cart — items, Gold upsell, coupon box (demo: no coupons exist), expandable bill details, demo checkout |
+| `#/gold` | Gold membership — KSh 500/year, benefits, FAQ, join/leave (demo), or add Gold to the cart as a product |
 | `#/book` | Book a free eye test — form saved to localStorage, confirmation reference |
 | `#/tryon` | Virtual try-on — live camera (with photo-upload fallback) or one uploaded face photo, swipe the catalog, drag/resize/rotate the frame overlay |
 | `#/services` | Services — Try at Home (pick up to 4 frames, request a trial) and Home Eye Test, both demo |
@@ -50,7 +51,7 @@ Or double-click `index.html`. (The HTTP server route is more reliable for localS
 | `#/stores` | Our stores — demo Nairobi store, hours, book a free eye test |
 | `#/about` | About SpexLenz |
 
-Other features: cart drawer (add / remove / quantity, Gold totals, demo checkout — no payment taken, and the chosen lens power is shown on each cart line), full-screen search overlay (live suggestions + recent searches, saved in `spexlenz-recent-searches`), header search, newsletter signup (localStorage only), pointer-parallax tilt cards (disabled under `prefers-reduced-motion` and on touch devices), mobile-responsive layout. Shop cards carry colour swatches you can tap to pick a colour and a "Try at home" button; product pages have a sticky bottom bar (name, price, quantity, Add to Cart / Buy Frame Only) that hides while the main buy buttons are on screen; product pages also show similar frames, a lens guide for that frame's lens types, and a link to the size guide. The shop has a filter sidebar with counts per facet (including Frame size S/M/L/XL), a price-range slider and a Grid/List toggle, all sharing one filter state with the category tabs, shape chips, sort and search.
+Other features: cart drawer (add / remove / quantity, Gold totals, demo checkout — no payment taken, and the chosen lens power is shown on each cart line), full-screen search overlay (live suggestions + recent searches, saved in `spexlenz-recent-searches`), header search with a rotating placeholder, newsletter signup (localStorage only), pointer-parallax tilt cards (disabled under `prefers-reduced-motion` and on touch devices), mobile-responsive layout. Shop cards carry colour swatches you can tap to pick a colour, a camera try-on button, and a "Try at home" button; product pages have a sticky info column (the buy panel stays pinned while the gallery scrolls) with a "Select Lenses" button opening the 3-step lens drawer; product pages also show similar frames, a lens guide for that frame's lens types, and a link to the size guide. The shop has a right filter drawer with counts per facet (including Frame size S/M/L/XL) and a price-range slider, sharing one filter state with the category tabs, shape chips, sort and search. The home page has a "Recently viewed" row (real visits only) and a "See It. Try It." section explaining the two try-on entries (live camera and photo upload).
 
 ## How to deploy free
 
@@ -60,6 +61,45 @@ Other features: cart drawer (add / remove / quantity, Gold totals, demo checkout
 3. The site goes live at `https://oram15.github.io/SpexLenz/`.
 
 **Vercel** (alternative): import the same repo, no build command, output directory `.` (root). It deploys as a static site.
+
+## Latest update — v5 pattern sweep (1 Dec 2026)
+
+The final pattern sweep — everything left in the Lens2Cart and Lenskart teardowns that is real, data-backed and implementable, embedded in SpexLenz's own words and branding:
+
+- **Lens2Cart UI:** rotating header search placeholder (4 real prompts); live cart total in the header cart button; camera try-on button on shop cards and list rows; Shop by frame type tabs on home (Full Rim 10, Rimless 1, Semi-Rimless 1, Browline 1 — real counts); a bigger "See It. Try It." home section with the two try-on entries (live camera + photo upload); Gold sold as a product (Add Gold to cart — KSh 500, shown as a removable cart line in the drawer and on the cart page); Gold FAQ expanded to 7 questions with concrete benefits only; benefits strip under the hero (free delivery / 7-day returns / free eye test / free repair, demo-labelled — 7-day matches the product page and FAQ); Recently viewed row on home (real visits only, max 6); PDP benefits strip extended to 5 grounded items (store pickup, 7-day return window, free eye test, free repair check, free delivery for Gold members — the old "1-year warranty" claim was removed: no warranty length is stated in the catalog data or anywhere else).
+- **Lenskart UX:** card test added to the size guide (rough guide, not a measurement); coupon box on the cart page — any code entered gets the honest answer "No coupons available at the moment." and the total never changes; "Try On" button in the shop toolbar; lens drawer filter pills verified to actually filter the package list (every pill matches at least one package).
+- See "Pattern coverage" below for what was deliberately *not* embedded and why.
+
+## Pattern coverage — Lens2Cart UI + Lenskart UX (v5, 1 Dec 2026)
+
+The line drawn for this sweep: every **observable pattern** is embedded in SpexLenz's own words, branding and data. What cannot be embedded is their actual text, images, brand names, prices, code, vendor tech, real variant photos (each product has exactly 1 gallery image), and anything needing real sales data or real photos.
+
+### Lens2Cart UI — embedded
+
+- Rotating header search placeholder (4 real prompts) · live cart total in the header cart button · camera try-on button on shop cards and list rows · Shop by frame type tabs on home (real counts) · "See It. Try It." home section with both try-on entries · Gold sold as a product (KSh 500 cart line) · Gold FAQ, 7 questions, concrete benefits only · benefits strip under the hero · Recently viewed row (real visits only) · PDP benefits strip, 5 grounded items.
+- From earlier versions: % OFF + Gold price on cards, shape tiles, spec-forward product pages, cart drawer, free eye-test booking form, pointer-tilt cards, colour swatches on cards, filter sidebar/drawer with counts + price slider, wishlist, similar frames, Frame Finder quiz, size guide, lens guide, stores page.
+
+### Lens2Cart UI — deliberately NOT embedded
+
+- SpecFit / TrynShop vendor try-on — a paid third-party widget; SpexLenz uses its own camera + photo try-on.
+- "Best Sellers / New Arrivals" tabs — no real sales data or arrival dates exist; inventing them would be fake.
+- Inconsistent % OFF (31% on the homepage vs 30% on collections for the same price pair) and inconsistent ratings — SpexLenz computes % OFF once from the numbers.
+- Any Lens2Cart text, images, product names, reviews or prices — patterns only, all copy fresh.
+
+### Lenskart UX — embedded
+
+- Card test in the size guide (rough guide, not a measurement) · coupon box on the cart page (honest "no coupons" answer) · "Try On" button in the shop toolbar · lens drawer filter pills that actually filter the package list.
+- From earlier versions: 3-step lens drawer (power type → lens package → power entry, power carried to the cart line), frame-size S/M/L/XL facet + display, full-screen search overlay with live suggestions + recent searches, buying guide, Try at Home + Home Eye Test services, shop-by-material tiles, home FAQ, live-camera try-on with photo fallback, stores page with open/closed status, transparent-to-solid sticky header, full-screen dark mega-menu, full-height hero carousel (manual advance, no auto-advance), right filter drawer, sticky product info column, dedicated cart page with expandable bill details.
+
+### Lenskart UX — deliberately NOT embedded
+
+- 3D face model and 360° viewer beyond the existing DEMO placeholder — needs vendor tech and real multi-angle photos.
+- Campaign films — no video assets exist; the hero uses photo slides with a slow zoom.
+- Login walls on wishlist, cart and booking — SpexLenz stays guest-friendly.
+- Pincode gate for delivery information — SpexLenz shows a generic delivery estimate instead.
+- Camera-only try-on with a dead end when blocked — SpexLenz always offers photo upload as a fallback.
+- The ~27-group filter drawer — overkill for a 13-frame catalog; 8 facet groups suffice.
+- Any Lenskart text, brand names, images, prices or code.
 
 ## Latest update — v4 QA fixes (1 Dec 2026)
 
@@ -87,7 +127,7 @@ The Lens2Cart gaps are filled: sticky product bottom bar, colour swatches on sho
 - **Store info** — address and phone are placeholders ("to be confirmed"). Hours shown (Mon–Fri 9–6, Sat 9–5, Sun 9–2) are demo data copied from the reference pattern.
 - **Checkout** — demo only. No payment is taken, no order is placed, the cart lives in the browser.
 - **Eye-test booking** — saved in the visitor's browser (localStorage) only. No email/SMS goes anywhere.
-- **Gold membership** — joining is a demo toggle. No KSh 500 is charged.
+- **Gold membership** — joining is a demo toggle, or Gold can be added to the cart as a KSh 500 product line. No KSh 500 is charged either way.
 - **Lens package prices** (KSh 1,200–4,500) — demo prices, to be confirmed.
 - **Try-on overlay** — a simple 2D photo overlay (draggable/resizable) or a live-camera preview. It is not face-tracking 3D try-on.
 - **Try at Home + Home Eye Test** — demo services. Trial requests are saved in the visitor's browser only; no frames are sent and no tester visits. No fee is charged in this demo.
@@ -118,6 +158,7 @@ Related limitation: every product has **exactly 1 gallery image** in the data, w
 6. **Kids frames** — add kids products to the catalog, or drop the Kids nav link.
 7. **Checkout + booking backend** — pick how real orders and real eye-test bookings should work (M-Pesa, WhatsApp, email, or a form service) — none is wired up yet.
 8. **EK-902 price** — it shows KSh 18,500 with no compare-at price, as listed in the EyeKart source. Confirm this is the price SpexLenz should show.
+9. **Returns window** — 7-day is now used consistently everywhere (hero strip, product page, FAQ); confirm the real policy with the uncle before launch.
 
 ## Files
 

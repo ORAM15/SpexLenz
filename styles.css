@@ -607,6 +607,26 @@ body.drawer-open{overflow:hidden}
 .cart-bill{position:sticky;top:70px}
 .bill-details summary{font-weight:800;cursor:pointer;padding:.2rem 0}
 
+/* ---- v5: header search + live cart total, camera button on cards,
+   hero benefits strip, Gold cart line, coupon box ---- */
+.header-search{width:190px;padding:.45rem .9rem;border:1px solid var(--line);border-radius:999px;background:#fff}
+body.is-home .site-header:not(.scrolled):not(.menu-open) .header-search{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.55);color:#fff}
+body.is-home .site-header:not(.scrolled):not(.menu-open) .header-search::placeholder{color:rgba(255,255,255,.75)}
+.cart-total{font-size:.85rem;font-weight:600;margin-left:.1rem;white-space:nowrap}
+.card-cam{position:absolute;top:2.5rem;right:.6rem;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.95);font-size:1.05rem;line-height:1;z-index:2;padding:0}
+.card-cam:hover{border-color:var(--accent)}
+.list-img .card-cam{top:.6rem}
+.hero-benefits{display:flex;gap:1.5rem;flex-wrap:wrap;justify-content:center;padding:1rem .5rem;border-bottom:1px solid var(--line);font-weight:600;text-align:center}
+.cart-gold-tile{width:110px;height:82px;border-radius:8px;background:var(--gold-bg);border:1px solid #ecd28a;display:flex;align-items:center;justify-content:center;font-size:2rem;color:var(--gold);flex:none}
+.cart-gold-tile-sm{width:74px;height:56px;font-size:1.4rem}
+.cart-coupon{margin-bottom:1rem}
+@media (max-width:900px){
+  .header-search{display:none}
+}
+@media (max-width:560px){
+  .cart-label,.cart-total{display:none}
+}
+
 @media (max-width:900px){
   /* Single column on mobile: dissolve the left wrapper (display:contents) so the
      buy panel can sit right after the gallery instead of after similar frames. */
